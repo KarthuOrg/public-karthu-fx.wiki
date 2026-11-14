@@ -5,6 +5,7 @@
 - [Guide for coding agents](Guide-for-coding-agents)
 - [Getting started](Getting-started)
 - [Releasing](Releasing)
+- [Changelog](Changelog)
 
 **In the repository**
 

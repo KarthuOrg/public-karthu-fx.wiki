@@ -42,6 +42,7 @@ mvn javafx:run -pl karthu-fx-showcase  # start the showcase
 - [Getting, building and running it](Getting-started): modules, Maven coordinates, the
   Windows executable
 - [The theme](https://github.com/KarthuOrg/public-karthu-fx/blob/main/STYLEGUIDE.md): colours, sizes, style classes
+- [What changed](Changelog), version by version
 - [How a version is released](Releasing)
 
 ## Licence

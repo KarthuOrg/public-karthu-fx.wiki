@@ -35,13 +35,23 @@ local build needs no key. Central wants the signing key on a public keyserver.
 - `.github/workflows/build.yml` ("Build karthu-fx") builds and tests the whole reactor under
   `xvfb-run` on every push to `main` and on every pull request.
 - `.github/workflows/publish.yml` ("Publish karthu-fx") runs on a tag `v*`, on Temurin 25. It
-  refuses a tag that does not name the reactor version, then runs `mvn -Prelease deploy` under
-  `xvfb-run`. It needs four repository secrets: `CENTRAL_USERNAME` and `CENTRAL_TOKEN` (a user
-  token of the Central Portal), `GPG_PRIVATE_KEY` (the armored private key) and `GPG_PASSPHRASE`.
+  refuses a tag that does not name the reactor version, and a tag whose version has no section in
+  `CHANGELOG.md`, then runs `mvn -Prelease deploy` under `xvfb-run`. It needs four repository
+  secrets: `CENTRAL_USERNAME` and `CENTRAL_TOKEN` (a user token of the Central Portal),
+  `GPG_PRIVATE_KEY` (the armored private key) and `GPG_PASSPHRASE`. After the upload it drafts the
+  release on GitHub, with the version's section of the changelog as its text (a release candidate
+  as a pre-release). That needs no secret, only the run's own token.
 
 karthu-fx depends on no other repository, and everything it needs comes from Maven Central. That
 is also why the workflow has no snapshot check of its own: a release can depend on no snapshot,
 since Maven Central hosts none and the run would fail to resolve it.
+
+## The changelog
+
+`CHANGELOG.md` says what changed for someone who uses the library, version by version, the newest
+first. A change a user notices gets its line under `## [Unreleased]` in the commit that makes it,
+in one of the sections *Added*, *Changed*, *Fixed* and *Removed*. A release turns that heading
+into the version's (step 1 below), and the release on GitHub shows the section.
 
 ## Releasing
 
@@ -50,17 +60,19 @@ since Maven Central hosts none and the run would fail to resolve it.
 1. On the branch to release, with a clean tree, set the release version in every POM:
    `mvn versions:set -DnewVersion=X.Y.Z -DgenerateBackupPoms=false`. No test pins the version,
    so nothing else changes. (`showcase.app.version` of the `showcase-exe` profile is the
-   showcase executable's own version and is not touched.)
+   showcase executable's own version and is not touched.) In `CHANGELOG.md`, change the heading
+   `## [Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD`, the day of the release, and put a new, empty
+   `## [Unreleased]` above it.
 2. Build the full reactor, and do not commit or tag unless it is green: `mvn clean verify`, on
    Linux under `xvfb-run -a`. `verify` packages too, so this build also checks the JavaDoc of
    `karthu-fx-core` and builds its `-sources` and `-javadoc` jars.
-3. Check that only the three POMs changed, commit them by name, tag and push. All three have LF
-   line endings in the index: `git diff --stat` shows a few lines per POM, not a whole-file
-   rewrite.
+3. Check that only the three POMs and the changelog changed, commit them by name, tag and push.
+   All of them have LF line endings in the index: `git diff --stat` shows a few lines per file,
+   not a whole-file rewrite.
    ```
    git status --short
    git diff --stat
-   git add pom.xml karthu-fx-core/pom.xml karthu-fx-showcase/pom.xml
+   git add pom.xml karthu-fx-core/pom.xml karthu-fx-showcase/pom.xml CHANGELOG.md
    git commit -m "Release X.Y.Z"
    git tag vX.Y.Z
    git push origin HEAD
@@ -71,7 +83,9 @@ since Maven Central hosts none and the run would fail to resolve it.
    POM, jar, `-sources` jar and `-javadoc` jar, each signed), then press *Publish*. A bad
    deployment is dropped there instead, and nothing reaches Central. A published version can never
    be changed or removed.
-5. Move to the next development version the same way, and build before you commit and push:
+5. On GitHub, under *Releases*, open the draft the run made for the tag, read its text and press
+   *Publish release*. Had the deployment to be dropped, delete the draft and the tag instead.
+6. Move to the next development version the same way, and build before you commit and push:
    `versions:set` to `X.Y.(Z+1)-SNAPSHOT` (or `X.(Y+1).0-SNAPSHOT`), then `mvn clean verify`
    (under `xvfb-run -a` on Linux), `git status --short`, the three POMs by name, commit and push.
    Snapshots are not published: `mvn install` puts one into the local Maven repository.
