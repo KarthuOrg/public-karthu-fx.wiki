@@ -4,6 +4,39 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+
+- `MarkdownView` searches its text: an application sets the search text, reads the number of
+  matches and the current match, goes to the next and the previous match in a `SearchDirection`
+  and clears the search. Every match is marked, the current one apart, and the view scrolls to it.
+  Tables are searched too, header and cells in the order they show, and the search follows the
+  reader's sort and moved, hidden or shown columns.
+- `MarkdownView.updateMarkdown` sets a new version of the shown text and keeps the reading
+  position: the paragraph at the top stays there, also when text above it was added or removed,
+  and a search goes on from its current match. Images keep showing their pictures until their
+  files have been read again, so nothing flashes or jumps. `setMarkdown` still starts at the top.
+- `SearchInput` searches a `MarkdownView` with `search(view)`: the field's text is the view's search,
+  the counter shows the current match and the number of matches (*3 of 12*), Enter and Shift+Enter
+  go to the next and the previous match, and two arrows in the field go up and down through the
+  matches, their texts translatable with `previousMatchTextProperty()` and `nextMatchTextProperty()`.
+  A field searches a view or filters a list, one at a time.
+- `SuggestionInput` shows a chevron at its right end with `setChevronVisible(true)`, so that it works
+  as a filterable combo box for the mouse too: a click opens the list as Down does (every entry in
+  an empty field, the matches with text), a click on the open list's chevron closes it. Greyed out
+  while the field is disabled or read-only, out of the tab order, its tooltip translatable with
+  `chevronTextProperty()`. Off by default: existing fields look as before.
+- `MarkdownView` takes a left and a right margin, `leftMarginProperty()` and `rightMarginProperty()`,
+  in pixels at 100 % that the zoom scales. Unset, the theme's padding of `markdown-document` holds
+  as before. A view narrower than both margins and 300 pixels of text shrinks them in their
+  proportion, so the text keeps 300 pixels and nothing scrolls sideways.
+
+### Fixed
+
+- `SettingsDialog` no longer makes JavaFX log "Loop detected" warnings for its CSS: three rules of the
+  theme set the background colour to a lookup of itself. The dialog looks as before.
+- `MarkdownView`: a document with many tables no longer keeps the application busy with endless
+  layout passes; it comes to rest after it is laid out.
+
 ## [1.1.0-RC1] - 2026-11-14
 
 The first version published to Maven Central.
