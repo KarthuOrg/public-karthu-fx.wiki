@@ -6,6 +6,28 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
 
 ### Added
 
+- An application adds its own entries to `MarkdownView`'s context menu: `setContextMenuCallback`
+  (with `contextMenuCallbackProperty()` and `getContextMenuCallback()`) takes the new functional
+  interface `ContextMenuCallback`, called on every opening of the menu after the view's own entries
+  are in place, with the menu's entries, to add to, remove from or reorder, and the new record
+  `ContextMenuPlace`, whose `sourceLine()` is the line of the Markdown text under the right click
+  (a block, list item, table row or code line, as `topSourceLine()` counts them), empty where the
+  click hit no block, as in the margins. Without a callback the menu is as before.
+- `MarkdownView` tells which line of the Markdown text the reader is looking at, for an
+  application that opens the file in an editor there: `topSourceLine()`, the line of the first
+  block whose top is in the visible area, and `searchMatchSourceLine()`, the line of the current
+  search match, both an `OptionalInt` counted from 1 and empty without a document or a match. A
+  list item, a table row (the header row too) and a code line have their own line, any other
+  block its first; `\n`, `\r\n` and `\r` each end one line. Both follow the zoom, the margins,
+  a sorted table and `updateMarkdown`.
+- A path setting in `SettingsDialog`: the new type `SettingType.PATH`, made with
+  `SettingEntry.ofPath(...)` (with and without a description), names its `PathMode` and its
+  `PathFilter`s, read back with `getPathMode()` and `getPathFilters()`. The dialog shows it with a
+  `PathInput` and its *Browse* icon, in the entry's mode, with its filters (their descriptions
+  resolved like the labels) and the shared directory memory; it takes the stored path, saves the
+  changed one and puts it back on *Cancel*, like every other setting. The value is the path's text,
+  the empty text no path. The showcase's *Settings Dialog* page has a *Tools* category with a
+  program and a folder.
 - Nebula Light colours code after the default colours of Eclipse's light editors: keywords a
   wine red, strings a blue, comments a green, Javadoc a slate blue, fields and constants a deep
   blue, annotations a grey, XML tags, attributes and brackets in Eclipse's own colours, and

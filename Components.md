@@ -69,6 +69,11 @@ the resources it includes one by one names all three stylesheets.
 stores nothing: an application reads the values from the entries, or all at once with
 `SettingsModel.snapshot()`, and keeps them wherever it keeps its data.
 
+An entry's `SettingType` decides its control: `STRING` a text field, `BOOLEAN` a check box,
+`INTEGER` a spinner, `CHOICE` a combo box, `SECRET` a password field, `DATETIME` a date picker and
+`PATH` a `PathInput` with its *Browse* icon, in the mode and with the file filters the entry names
+(`SettingEntry.ofPath`).
+
 ## Controls
 
 `ToggleSwitch`, `TwinColumnSelector`, `KeyValueEditor` (with `KeyValueEntry`) and the
@@ -151,6 +156,18 @@ require `javafx.web`, so no browser engine ships with the application.
   pictures until their files have been read again, so nothing flashes or jumps, and a search goes
   on from its current match. `setMarkdown` and the text property show another document, from the
   top.
+- **Source lines** (from 1.1.0-RC2). `topSourceLine()` tells the line of the Markdown text the
+  reader is looking at, the first block whose top is in the visible area, and
+  `searchMatchSourceLine()` the line of the current search match, both as an `OptionalInt`
+  counted from 1, so an application can open the file in an editor there. A list item, a table
+  row (the header too, and the row as the source has it in a sorted table) and a line of a code
+  block have their own line; any other block its first. Both follow the zoom, the margins and
+  `updateMarkdown`.
+- **Context menu entries of the application** (from 1.1.0-RC2). `setContextMenuCallback` takes a
+  `ContextMenuCallback`, called on every opening of the context menu after the view's own entries
+  are in place, with the menu's entries (to add to, remove from or reorder) and a
+  `ContextMenuPlace`: the source line under the right click, with the same granularity as above,
+  empty in the margins. Without a callback the menu is unchanged.
 - **Texts.** The labels of the copy button and the context menu (*Copy*, *Copy with header*,
   *Select column*, *Copy Markdown*), the zoom bar's texts (*Zoom out*, *Zoom in*, *Zoom levels*,
   *Reset*) and the texts of images (*Open image*, the window's buttons, the boxes' notes) are

@@ -424,6 +424,13 @@ view.setZoom(1.25);
 view.setLeftMargin(48);
 view.setRightMargin(48);
 view.updateMarkdown("# Release notes\n\nNow with search.\n\nSee [the guide](https://example.com/guide).");
+int editorLine = view.searchMatchSourceLine().orElse(view.topSourceLine().orElse(1));
+List<Integer> editorLines = new ArrayList<>();
+view.setContextMenuCallback((items, place) -> {
+    MenuItem openInEditor = new MenuItem("Open in Editor");
+    openInEditor.setOnAction(event -> editorLines.add(place.sourceLine().orElse(editorLine)));
+    items.addAll(new SeparatorMenuItem(), openInEditor);
+});
 ```
 
 - The view opens no link by itself: without `setOnLinkAction` a click does nothing. The handler
@@ -435,6 +442,15 @@ view.updateMarkdown("# Release notes\n\nNow with search.\n\nSee [the guide](http
 - `setMarkdown` shows another document, from the top. `updateMarkdown` sets a new version of the
   shown one, such as a file read again after it changed, and keeps the reader's place and the
   pictures of images whose address stays. It throws while `markdownProperty()` is bound.
+- From 1.1.0-RC2 on, `topSourceLine()` and `searchMatchSourceLine()` tell which line of the
+  Markdown text the reader is looking at, as an `OptionalInt` counted from 1: the first block whose
+  top is in the visible area (a list item, a table row or a code line where the edge cuts a list,
+  table or code block), and the block, row or code line of the current search match. Use them to
+  open the file in an editor at that line; both are empty without a document or a match.
+- From 1.1.0-RC2 on, `setContextMenuCallback` adds the application's entries to the view's context
+  menu: the callback runs on every opening, after the built-in entries are in place, so add yours
+  to the list it gets (do not replace the menu). Its `ContextMenuPlace` holds the source line under
+  the right click, empty in the margins; fall back to the lines above.
 - The space left and right of the text is `setLeftMargin` and `setRightMargin`, in pixels at 100 %:
   the zoom scales them, and a narrow view shrinks them so the text keeps 300 pixels, so they need
   no computing against the view's width. Not a number, the default, keeps the theme's 14 pixels.
@@ -632,8 +648,9 @@ if (result == SettingsDialogResult.OK) {
 - `store` stands for the application's own storage: the dialog saves nothing.
   `model.snapshot()` gives every value by its key, `model.restore(map)` puts stored values back
   before the dialog opens.
-- Entry kinds: `ofString`, `ofBoolean`, `ofInteger`, `ofChoice`, `ofSecret`, `ofDateTime`. Each
-  has a variant with a description.
+- Entry kinds: `ofString`, `ofBoolean`, `ofInteger`, `ofChoice`, `ofSecret`, `ofDateTime`,
+  `ofPath`. Each has a variant with a description. `ofPath` takes a `PathMode` and a list of
+  `PathFilter`s and shows a `PathInput`; its value is the path's text, empty for no path.
 - A category's last argument is its child categories, for a tree.
 - With a `ResourceBundle` as the model's second argument, labels are looked up as keys.
 
