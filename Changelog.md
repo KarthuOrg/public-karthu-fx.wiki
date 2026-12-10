@@ -15,16 +15,45 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   leaves out the header's menu button.
 - `MarkdownView.fitToContent`: the view sizes itself to its text, without scroll bars; a code
   block's copy button covers no code.
+- `MarkdownView.keepLineBreaks`: a single line break in a paragraph shows as a line break, as in a
+  chat, instead of a space.
 - A chat, package `org.karthu.fx.chat`: `ChatList`, the reader's conversations for a side bar tab,
   and `ChatView`, one conversation, both on a `ChatModel` that the application fills; every text,
   unit and time pattern in `ChatTexts`.
 - `ChatList`: unread counts, presence, a search, the reader's own folders (`ChatLayout`), the
   switch *Show me online*, and its own key in the window's list of keys (`registerCommands`).
-- `ChatView`: messages as Markdown cards, an input for text and code, older messages as the reader
-  scrolls up, and deleting and copying a message.
+- `ChatView`: messages as Markdown cards with their line breaks as typed, an input for text and
+  code, older messages as the reader scrolls up, and deleting and copying a message.
 - `ChatView`: files sent and saved with their progress, and a tab of the room's files.
+- `ChatView`: files another device uploads, each as a card with its progress on the sender's side
+  (`ChatRoom.arrivingFiles`, `ChatArrivingFile`).
+- `ChatView`: the line *New messages* above a room's unread messages, counted as the host counts
+  them, the reader's own and deleted messages left out; it stays above a message the host replaces
+  at its index.
+- `ChatModel.readerReturns`: a window that comes back from the background tells the chat, and the
+  view draws *New messages* above what arrived meanwhile, moving the list there only for a reader
+  who was at the end.
 - `ChatView`: a notice while the connection is lost, a search in the conversation, and keys for
   the search and the tabs (`registerCommands`), which also lists the view's own keys.
+- `ChatView`: a room's lines between the messages by time, a text and a time without an author,
+  such as who joined (`ChatRoom.lines`, `ChatLine`).
+- `ChatView`: a room's notice in the input's place, the application's text with its actions such as
+  *Accept* and *Decline*, while the reader sends nothing into the room (`ChatRoom.notice`,
+  `ChatNotice`, `ChatAction`).
+- `ChatList`: a room's mark after its title, the application's word for its state, such as
+  *Invitation* (`ChatRoom.mark`).
+- `ChatView`: the members and the room's actions in a room's settings dialog, the application's
+  members, invitations, states and actions (`ChatRoom.memberLines`, `ChatRoom.roomActions`,
+  `ChatMemberLine`), with actions that confirm first, in the danger colour for a destructive one,
+  or ask for a name or persons (`ChatAction.Confirm`, `AskName`, `AskPersons`). Every action
+  returns a `CompletionStage`, and the buttons it was chosen from wait until it completes. The
+  actions apply at once; a dialog without the save setting has one button, *Close*, and the dialog
+  closes when its room is no longer open or has nothing left to show.
+- `ChatList`: *New room*, a header button, an entry of the rooms' context menus and of the menu
+  below the rows, and a command, registered while `onNewRoom` is set, whose dialog asks the name
+  and the persons to invite (`onNewRoom`, `getNewRoomPersons`), and a room's actions in
+  its context menu, such as *Remove from list* for a room that ended for the reader
+  (`ChatRoom.listActions`).
 - The showcase: a page for the chat.
 
 ### Fixed

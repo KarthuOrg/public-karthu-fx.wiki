@@ -155,6 +155,10 @@ require `javafx.web`, so no browser engine ships with the application.
   It follows a new text, width, zoom or margin by itself, shows no scroll bars and hands the mouse
   wheel on to its parent; a code block or a table wider than the view still scrolls sideways
   inside it, the copy button beside the code, and images shrink to its width only.
+- **Line breaks** (from 1.1.0-RC3). A single line break in a paragraph is a space, as CommonMark
+  has it, until `keepLineBreaksProperty()` keeps it: then it breaks the line, as a chat shows a
+  note typed on several lines, also in copied text. A blank line still starts a paragraph, and code
+  blocks keep their lines either way.
 - **Images.** Images show as pictures (PNG, JPEG, GIF, also animated, and BMP), never larger than
   they were on the screen they were taken on and shrunk to the text's width and the visible height
   by the view's own area average, so a 4K screenshot keeps its letters clean. The view loads them
@@ -579,10 +583,18 @@ dependency.
   `PERSONAL`), the open room, the connection (`ChatConnection`), the reader's switch `showMeOnline`,
   the layout of the list's folders (`ChatLayout`), the reader's storage use and limit, and the texts
   (`ChatTexts`). A room holds its members, the messages the host has loaded (`ChatMessage`, oldest
-  first, and `hasOlder` while there are more), the files the reader sends (`uploads`), every file of
-  the room (`files`) and the unread count. A file (`ChatFile`) carries the state of its transfer
-  (`ChatTransfer`: waiting, moving, waiting for the connection, done, cancelled or failed) and where
-  this device saved it (`savedTo`).
+  first, and `hasOlder` while there are more), the files the reader sends (`uploads`), the files
+  another device uploads (`arrivingFiles`), every file of the room (`files`), the lines of its
+  history (`lines`), its notice (`notice`) and mark (`mark`), its member lines and actions for its
+  settings (`memberLines`, `roomActions`), its actions in the list's context menu (`listActions`),
+  and the unread count, which counts the messages by others that were not deleted. What the
+  components offer of their own reaches the application through their `onX` handlers; what the
+  application offers room by room it puts into the model as `ChatAction`s, in the notice, the
+  member lines and the room's actions. A file (`ChatFile`) carries the state
+  of its transfer (`ChatTransfer`: waiting, moving, waiting for the connection, done, cancelled or
+  failed) and where this device saved it (`savedTo`); an arriving file (`ChatArrivingFile`) its
+  sender, its size, when its upload was announced and the bytes arrived so far (`bytesArrived`), but
+  no name and no type.
 - **Who writes what.** The host creates the model objects, one per person, room, message and file,
   and sets their properties from its backend, on the JavaFX Application Thread only. The components
   write three properties of the model and two of a room: the list the open room (`openRoom`), which
@@ -631,26 +643,36 @@ dependency.
   reader say *Chats, 3 unread*, and hides the side bar's menu button (`menuButtonVisible` false),
   since its menu would hold only *Hide*. `registerCommands(registry, group, idPrefix)` adds the key
   the list handles itself to the application's `CommandRegistry` as a fixed command, which the
-  keys dialog shows: *Open context menu* on Shift+F10, in a context of the list's own.
+  keys dialog shows: *Open context menu* on Shift+F10, in a context of the list's own; and *New
+  room*, `<prefix>.new.room`, when `onNewRoom` is set before it.
 - **The chat view.** `ChatView` shows the model's open room, or *Choose a conversation* while none
   is open. The header shows the room's avatar, its title and what the room's kind tells: the other
-  person and whether they are online, a group's members with a presence dot each, or *Only you*;
-  the tabs *Chat* and *Files* sit at a fixed place at its end, beside the settings button. The
-  messages are cards in a virtual list, so a room of thousands of messages opens and scrolls as fast
-  as a short one. A card shows the author's avatar, the display name (the full name and the id in
-  its tooltip), the time and the text, rendered as Markdown and never collapsed; a deleted or
-  unreadable message shows a placeholder, one that is not verified the mark *Not verified*. A link
-  the reader clicks goes to `onOpenLink`; the view opens nothing by itself.
+  person and whether they are online, a group's members with a presence dot each, or *Only you*; the
+  tabs *Chat* and *Files* sit at a fixed place at its end, beside the settings button. The messages
+  are cards in a virtual list, so a room of thousands of messages opens and scrolls as fast as a
+  short one. A card shows the author's avatar, the display name (the full name, when the person has
+  one, and the id in its tooltip), the time and the text, rendered as Markdown with its line breaks
+  as typed (a single line break breaks the line) and never collapsed; a deleted or unreadable
+  message shows a placeholder, one that is not verified the mark *Not verified*. A link the reader
+  clicks goes to `onOpenLink`; the view opens nothing by itself.
 - **Where a room opens.** The view reads the room's unread count as it was when the room opened,
   before the host marked it read. With unread messages it draws the line *New messages* above the
-  first of them and opens the room with the line at the top, or at the newest message when the
-  unread ones fit below the line; without, at the newest message. After the reader's own send the
-  view stays at the newest, also when the room's messages arrive later. Older messages the host puts in
-  front and new ones after never move the message the reader looks at, and while the reader sees the
-  newest message, a new one shows at the bottom. Older messages load as the reader scrolls up:
-  within a screen of the oldest loaded message, while the room `hasOlder`, the view calls
-  `onLoadOlder` once and shows *Loading older messages ...* until the host's stage completes; a
-  failed stage shows *Try again*.
+  first of them, counting back from the newest and passing over the reader's own and deleted
+  messages, and opens the room with the line at the top, or at the newest message when the unread
+  ones fit below the line; without, at the newest message. A message the host replaces at its index
+  in the room's `messages` (`set`), as when its author or its file is known only later, keeps the
+  line above it. After the reader's own send the view stays at the newest, also when the room's
+  messages arrive later. Older messages the host puts in front and new ones after never move the
+  message the reader looks at, and while the reader sees the newest message, a new one shows at the
+  bottom. Older messages load as the reader scrolls up: within a screen of the oldest loaded
+  message, while the room `hasOlder`, the view calls `onLoadOlder` once and shows *Loading older
+  messages ...* until the host's stage completes; a failed stage shows *Try again*.
+- **When the reader returns.** A window in the background leaves the open room's new messages
+  unread. When it comes back, the host calls `ChatModel.readerReturns()` and then marks the room
+  read: the model reads the room's unread count anew, as at the opening, and the view moves the
+  line *New messages* above that many messages by others. It brings the list to the line only when
+  the list showed its newest row, so a reader who scrolled up keeps the place; a return with
+  nothing unread changes nothing. Without an open room the call does nothing.
 - **The input.** Enter sends, Shift+Enter makes a new line. The switch *Text* / *Code* chooses what
   the text is: Markdown as written, or one fenced block in the language chosen beside the switch,
   from `getCodeLanguages()` (every language the Markdown view colours, Java first; the host may
@@ -661,6 +683,44 @@ dependency.
   with the reason. Sending brings the list back to the newest message. Every room keeps its own
   draft: another room opens with what the reader wrote there, and a stage's outcome goes to the
   room the text was sent in.
+- **Lines.** A room's `lines` (`ChatLine`, a time and a text) are what happened in it besides the
+  messages, in the host's words, such as *Anna invited Ben*: the view shows each between the
+  messages by its time, after those sent at or before it, centred, with its time and without an
+  avatar or an author. A line has no context menu, the search finds nothing in it, and it is never
+  unread by itself. While the room `hasOlder`, a line older than the oldest loaded message waits
+  until the page that holds its time is loaded.
+- **The room's notice and mark.** A room's `notice` (`ChatNotice`: the host's text and actions, each
+  a `ChatAction` with the host's text, such as *Accept* and *Decline*) takes the input's place while
+  the room is open on *Chat*: the reader sends nothing into the room meanwhile, neither a text nor
+  files, and the buttons are disabled while the connection is not there. Null gives the input back
+  with its draft. A room's `mark`, the host's word for its state such as *Invitation* or *Removed*,
+  shows after the title on its row of the list, and a screen reader says it after the title.
+- **Members, New room and the rooms' actions in the list.** A room's `memberLines`
+  (`ChatMemberLine`: a person, the host's state such as *Creator* or *Invited until 17 Dec*, and the
+  actions for the person) and its `roomActions` show in the room's settings dialog, which the
+  settings button then opens also without `onSave`. Each action is a `ChatAction`: `Run` calls the
+  host at once, `Confirm` asks the host's question first, its confirming button a danger button when
+  the host makes it destructive (*Delete room*, *Leave room*), `AskName` asks a name (*Rename*) and
+  `AskPersons` persons to choose from those the host gives, at least one (*Invite*); the members
+  stand under the heading *Members*, the room's actions in a group of their own under *Room*. Every
+  button is disabled while the connection is not there, and the host offers only what the reader
+  may do. The actions apply at once: the dialog's *Cancel* leaves only the save setting as it was,
+  and without the save setting the dialog has one button, *Close*. It closes when its room is no
+  longer the open room or leaves the model's rooms, and once it has nothing left to show. An
+  action returns a `CompletionStage`, as `onSend` does: while it runs, the buttons it was chosen
+  from wait, every button of the notice or every action button of the settings, so a second click
+  never calls the host twice; they come back once it completes, normally or failed. A room's
+  `listActions`, such as *Remove from list* for a room that ended for the reader, follow the list's
+  own entries in the room's context menu, and wait alike, but not for the connection. The chat list
+  offers *New room* while the host sets `onNewRoom`: the last header button, *New room...* at the
+  end of every room's context menu and in the menu a right click below the rows opens, and the
+  command `<prefix>.new.room`, without a key, registered when `onNewRoom` is set before
+  `registerCommands`, open a dialog that asks the name, required, and the persons to invite from
+  `getNewRoomPersons()`; *Create* hands both to the host. A folder's menu has no *New room...*,
+  since the room would not land in the folder. The rooms' order and unread counts stay the host's. A text the chat's new types
+  cannot do without (a line's, a notice's, an action's) refuses null; one they can do without (a
+  member line's state, an `AskName`'s start, a room's mark) takes null or blank for none. The lists
+  of lines, member lines and actions and the persons of a new room refuse a null element.
 - **The connection.** While the model's `connection` is not `CONNECTED` (reconnecting with the next
   try, not connected, waiting for the admin's confirmation, or stopped), a notice above the input
   says so with the reason, and the input is disabled, keeping what the reader typed. Sending files
@@ -675,6 +735,14 @@ dependency.
   speed and the time left, the next try while it waits for the connection, or why it was not sent,
   with *Cancel*, *Try again* and a close button. Sending files brings the list back to its newest
   row. The view formats the sizes, speeds and times itself.
+- **Arriving files.** A file another device uploads into the room, before its message exists, is a
+  `ChatArrivingFile` in the room's `arrivingFiles`: the host puts it in when its backend announces
+  the upload, sets `bytesArrived` as the bytes come in, and takes it out when the upload ended,
+  whether its message arrived or the upload was dropped. The view shows each as a card on its
+  sender's side, after the messages and before the reader's uploads: the sender's avatar and name,
+  the time the upload was announced, *Sends a file of 3 MB*, and a bar with *1.2 MB of 3 MB
+  arrived*. The card has no action: the reader neither cancels nor saves a file before its message
+  is there. It has no name and no type, since a sender's device tells them only with the message.
 - **Saving.** With `onSave` set, every message's file offers *Save* while nothing moves. The room's
   `saveMode` says how: `ASK` asks with the platform's save dialog, which starts in the room's
   `saveFolder` or the reader's *Downloads* folder, and makes the chosen folder the room's; `FOLDER`
@@ -683,9 +751,10 @@ dependency.
   `onSave`; the host saves it, sets the file's transfer while it moves and `savedTo` once it is
   saved. A save that is `Done` offers *Open* and *Show in folder*, and with `savedTo` the card says
   *Saved to* and the folder. The
-  settings button at the header's end, shown while the view has `onSave`, opens the room's settings
-  with the one setting *Save files*: *Ask each time*, or *Into this folder* with a folder field. Its
-  *OK* writes the room's `saveMode` and `saveFolder`.
+  settings button at the header's end, shown while the view has `onSave` or the room has member
+  lines or room actions, opens the room's settings, which hold the setting *Save files* while the
+  view has `onSave`: *Ask each time*, or *Into this folder* with a folder field. Its *OK* writes the
+  room's `saveMode` and `saveFolder`, its *Cancel* leaves them as they were.
 - **Deleting and copying.** Every card has a context menu with *Copy text*, which copies the
   message's Markdown. With `onDelete` set, the reader's own messages that are not deleted offer
   *Delete* there and a trash beside the bubble; both ask *Delete this message for everyone?*, with
@@ -732,9 +801,10 @@ dependency.
   | `onDelete` | `Consumer<ChatMessage>` | the reader confirmed the deletion of their own message |
   | `onOpenLink` | `Consumer<String>` | the reader clicks a link in a message, given the address as written |
 
-- **Dialogs.** The delete confirmation and the list's dialog for a folder's name are
-  `CustomDialog`s, the room's settings a dialog in their look. All three open with `show()`, so
-  nothing waits for the answer, and only while the component lies in a window that is showing. The
+- **Dialogs.** The delete confirmation, the list's dialog for a folder's name and the questions of
+  `Confirm` and `AskName` are `CustomDialog`s; the room's settings, the dialog of `AskPersons` and
+  the list's *New room* are dialogs in their look. Every one opens with `show()`, so nothing waits
+  for the answer, and only while the component lies in a window that is showing. The
   save dialog and the choice of files to send are the platform's dialogs, modal to the view's
   window, and open only while it shows too.
 - **Texts and styling.** Every text the components show is a property of the model's `ChatTexts`
@@ -757,9 +827,11 @@ dependency.
   byte, and logs what an application would do, opening a file or a link included, which it does not
   run. Switches set the connection's state, who of the others is online, the transfers' speed,
   uploads the backend refuses, transfers that break off, sending that fails, how long older messages
-  take and whether they fail, and whether the storage use is known; buttons send sample files and
-  have others write in the open conversation or in another. The view's commands are in the window's
-  command registry, which the *Shortcuts* page shares.
+  take and whether they fail, whether the storage use is known, and whether the window is in the
+  background, which leaves what others write in the open conversation unread until it comes back;
+  buttons send sample files, have others write in the open conversation or in another, and have
+  another device send a file into the open conversation, which arrives on the simulated clock. The
+  view's commands are in the window's command registry, which the *Shortcuts* page shares.
 
 ## Icons
 

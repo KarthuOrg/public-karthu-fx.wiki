@@ -133,7 +133,8 @@ Keep these; most mistakes come from breaking one of them.
     application's objects and hand the same objects to the handlers.
 22. **The chat components write only what the reader chose, for the application to send or
     store:** the model's `openRoom` (mark the room read in the backend, then set its `unreadCount`
-    to 0), `showMeOnline` (send it), `layout` (store it for the account and set it again at start,
+    to 0; when the window comes back with a room open, call `readerReturns()` first),
+    `showMeOnline` (send it), `layout` (store it for the account and set it again at start,
     `ChatLayout.EMPTY` the first time), and a room's `saveMode` and `saveFolder` (store them for
     the device and set them again at start).
 23. **Each handler of the `ChatView` is an action the application does in its backend, and the
@@ -155,6 +156,9 @@ Keep these; most mistakes come from breaking one of them.
     messages.** Fill it from the backend, also with the files of messages not loaded, add the file
     of a new message and take out a deleted one's; never put a copy there, so that a transfer and
     `savedTo` show alike in the conversation and in the tab *Files*.
+    A file another device uploads is no `ChatFile` yet: put a `ChatArrivingFile` of its sender, size
+    and announcement into the room's `arrivingFiles`, set its `bytesArrived` as they come in, and
+    take it out once the upload ended, whether its message arrived or the upload was dropped.
 25. **The application sums the rooms' unread counts for the chat list's tab.** Bind the tab's
     `badge` to the sum and its `badgeTextFormat` to `ChatTexts.unreadTextProperty()`, and leave the
     side bar's menu button out.
@@ -162,6 +166,21 @@ Keep these; most mistakes come from breaking one of them.
     name and the room's settings open with `show()` over the components' window, and not while the
     components lie in no showing window; the save dialog and the choice of files are the
     platform's, modal to that window, and open only while it shows too.
+27. **A chat room's state is in the application's words.** Set a room's `mark` for its row of the
+    list (*Invitation*, *Removed*), its `notice` in the input's place with the `ChatAction`s the
+    reader may take, null once the reader writes there again, and its `lines` for what happened
+    besides the messages (*Anna joined*), which never count as unread.
+28. **Members, new rooms and ended rooms are the application's too.** Fill a room's `memberLines`
+    (`ChatMemberLine`: the person, the state, the actions) and `roomActions` with only what the
+    reader may do, and change them as the backend reports. Set the chat list's `onNewRoom`, before
+    its `registerCommands`, and its `getNewRoomPersons()` to offer *New room*: create the room in
+    the backend and add it to the model's rooms. Give a room that ended for the reader a `listActions` entry *Remove from list*,
+    which forgets the room and takes it out of the model's rooms.
+29. **A chat action returns the stage of its doing.** Every `ChatAction` hands the backend's
+    `CompletionStage` back, as `onSend` does: the buttons it was chosen from wait until it
+    completes, so a second click never calls the backend twice. Show the outcome, a refusal too,
+    in the model. Make `Confirm` destructive for what cannot be undone, such as *Delete room* or
+    *Leave room*.
 
 ## 3. Which component for what
 
@@ -529,8 +548,9 @@ From 1.1.0-RC3 on, a Markdown text among others in a list, such as a chat messag
 text instead of scrolling:
 
 ```java
-MarkdownView message = new MarkdownView("A short **message** with `code`.");
+MarkdownView message = new MarkdownView("A short **message** with `code`.\nTyped on two lines.");
 message.setFitToContent(true);
+message.setKeepLineBreaks(true);
 message.setZoomBarVisible(false);
 message.setMaxWidth(480);
 VBox card = new VBox(message);
@@ -542,6 +562,9 @@ card.setFillWidth(false);
   maximum. It follows a new text, width or zoom by itself; set no sizes of your own.
 - It shows no scroll bars and hands the mouse wheel on, so the list around it scrolls. A code block
   or a table wider than the view still scrolls sideways inside it.
+- `setKeepLineBreaks(true)` shows a single line break as a line break, as a chat shows what the
+  user typed on several lines; without it, Markdown makes it a space. A blank line still starts a
+  paragraph.
 - A parent that stretches its children makes the view as wide as the parent allows: put it into a
   box that gives it its preferred width, such as a `VBox` with `setFillWidth(false)`.
 - The list that holds such views, a `ListView` or a `VBox` in a `ScrollPane`, scrolls them.
@@ -836,15 +859,29 @@ CommandRegistry registry = new CommandRegistry(scene);
 CommandGroup chat = registry.addGroup("chat", "Chat");
 view.registerCommands(registry, chat, "chat");
 list.registerCommands(registry, chat, "chats");
+scene.windowProperty().flatMap(Window::focusedProperty).addListener((observable, was, focused) -> {
+    ChatRoom room = model.getOpenRoom();
+    if (Boolean.TRUE.equals(focused) && room != null && room.getUnreadCount() > 0) {
+        model.readerReturns();
+        backend.markRead(room);
+        room.setUnreadCount(0);
+    }
+});
 ```
 
 - From 1.1.0-RC3 on. `backend` stands for the application's connection to its chat server. It
   answers `send` and `loadOlder` with a stage that it completes on its own thread, and it changes
   the model on the JavaFX Application Thread (`Platform.runLater`): a new message into the room's
-  `messages` and its file into `files`, a room's `unreadCount` while the room is not open, a file's
-  transfer and `savedTo`, a message's `deletedAt`, a person's `online`, the model's `connection`.
-  `storedChatLayout`, `storeChatLayout`, `openOnDesktop` and `openLink` stand for the
-  application's own settings and the desktop.
+  `messages` and its file into `files`, a message whose author or file it learns only later replaced
+  at its index (`set`), which keeps *New messages* above it, a room's `unreadCount` (the messages by
+  others that were not deleted) while the room is not open, a file's transfer and `savedTo`, a
+  message's `deletedAt`, a person's `online`, the model's `connection`, and a file another device
+  uploads into the room's `arrivingFiles`. `storedChatLayout`, `storeChatLayout`, `openOnDesktop`
+  and `openLink` stand for the application's own settings and the desktop.
+- While the window is in the background, the backend leaves what arrives in the open room unread.
+  When the window comes back, the last listener calls `model.readerReturns()` and only then marks
+  the room read: the model reads the count first, and the view draws *New messages* above what
+  arrived meanwhile.
 - The list and the view share the model: a click on a row opens its room in the view. The view's
   commands hold while the focus is in it: Ctrl+F searches the conversation, Ctrl+Shift+1 and
   Ctrl+Shift+2 show the tabs *Chat* and *Files*. The keys it handles itself (Enter, Shift+Enter,
@@ -856,6 +893,72 @@ list.registerCommands(registry, chat, "chats");
   `setStorageUsed` and `setStorageLimit` to show *9.8 GB of 50 GB used* under the files.
 - Translate through the model's texts, such as `model.getTexts().setUnreadText("{0} ungelesen")`,
   which the tab's badge follows here, and `setChooseConversationText`.
+
+### A chat room's state
+
+```java
+ChatRoom birthday = new ChatRoom("room-23", ChatRoomKind.GROUP, "Birthday");
+birthday.getMembers().addAll(lena, anna);
+birthday.setMark("Invitation");
+birthday.setNotice(new ChatNotice("Anna invites you to this room.", List.of(
+        new ChatAction.Run("Accept", () -> backend.accept(birthday)),
+        new ChatAction.Run("Decline", () -> backend.decline(birthday)))));
+birthday.getLines().add(new ChatLine(Instant.parse("2026-12-08T09:00:00Z"), "Anna made the room"));
+model.getRooms().add(birthday);
+
+ChatPerson ben = new ChatPerson("ben", "Ben", "Ben Okafor");
+ChatRoom family = new ChatRoom("room-31", ChatRoomKind.GROUP, "Family");
+family.getMembers().addAll(lena, anna);
+family.getMemberLines().setAll(
+        new ChatMemberLine(lena, "Creator", List.of()),
+        new ChatMemberLine(anna, "Member", List.of(
+                new ChatAction.Confirm("Remove", "Remove Anna?", () -> backend.remove(family, anna)))));
+family.getRoomActions().setAll(
+        new ChatAction.AskPersons("Invite", List.of(ben), persons -> backend.invite(family, persons)),
+        new ChatAction.AskName("Rename", family.getTitle(), name -> backend.rename(family, name)),
+        new ChatAction.Confirm("Delete room", "Delete Family for everyone?", true,
+                () -> backend.deleteRoom(family)));
+model.getRooms().add(family);
+list.getNewRoomPersons().setAll(anna, ben);
+list.setOnNewRoom((name, persons) -> backend.createRoom(name, persons));
+
+ChatRoom climbing = new ChatRoom("room-40", ChatRoomKind.GROUP, "Climbing");
+climbing.setMark("Left");
+climbing.setNotice(new ChatNotice("You left this room."));
+climbing.getListActions().setAll(new ChatAction.Run("Remove from list", () -> {
+    model.getRooms().remove(climbing);
+    return backend.forget(climbing);
+}));
+model.getRooms().add(climbing);
+```
+
+- From 1.1.0-RC3 on. The texts are the application's, in its language: the chat words nothing of a
+  room's state. The mark shows after the room's title in the list, the notice in the input's place
+  while the room is open, with a button per action; offer only the actions the reader may take.
+- Every action returns the backend's `CompletionStage`, which may complete on any thread: the
+  notice's buttons, the settings' action buttons or the room's entries in the list wait until it
+  completes, normally or failed. The chat shows nothing of the outcome.
+- The backend answers an action through the model: once the reader accepted, it sets the room's
+  `mark` and `notice` to null, which gives the input back; for a room the reader no longer writes
+  in, it sets a notice without actions, such as *Anna removed you on 12 Dec.*, and a mark such as
+  *Removed*. A refusal shows in the model too, such as a line of the room.
+- Put what happened in the room besides the messages into its `lines`, such as *Anna joined*: the
+  view shows each between the messages by its time. A line is never unread, so leave lines out of
+  the room's `unreadCount`.
+- The member lines and the room's actions show in the room's settings dialog, under *Members* and
+  *Room*, whose button the header then shows also without `onSave`. `Confirm` asks first, its
+  confirming button in the danger colour when it is destructive, `AskName` asks a name and
+  `AskPersons` persons, at least one to offer, each in a small dialog of the view's; the backend
+  answers through the model, such as a member line taken out after *Remove*. The actions apply at
+  once, *Cancel* leaves only the save setting; the dialog closes once its room is no longer open or
+  has nothing left to show, so empty a room's lines and actions the reader left.
+- *New room* shows in the chat list while `onNewRoom` is set: a header button, an entry of every
+  room's context menu and of the menu below the rows, and the command `chats.new.room`, without a
+  key, which `registerCommands` adds only when `onNewRoom` is set before it. A room's `listActions`, such as *Remove from list* for a room that ended for the reader,
+  follow the list's own entries in its context menu.
+- Texts the chat cannot do without, such as a line's or a notice's, refuse null; those it can do
+  without, such as a member line's state or a room's mark, take null or blank for none. The rooms'
+  lists of lines, member lines and actions and the persons of a new room refuse a null element.
 
 ### Controls
 
@@ -977,5 +1080,8 @@ new SettingsDialog.Builder()
   collapsed.
 - A chat's `ChatModel` is filled and changed by the application on the JavaFX Application Thread,
   every handler of the `ChatView` is set, the room the reader opens is marked read in the backend,
-  the layout and the rooms' save settings are stored and set again at start, and the chat list's
-  tab shows the sum of the rooms' unread counts.
+  `readerReturns()` is called when the window comes back with a room open, before marking it read,
+  the layout and the rooms' save settings are stored and set again at start, the chat list's
+  tab shows the sum of the rooms' unread counts, a room's notice, member lines and room actions
+  offer only the actions the reader may take, each returning the backend's stage, and a room that
+  ended for the reader offers *Remove from list* among its `listActions`.
