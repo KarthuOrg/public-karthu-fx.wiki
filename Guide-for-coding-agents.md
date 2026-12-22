@@ -34,6 +34,12 @@ An application that names icons itself, such as the icons of a side bar's tabs, 
 `org.kordamp.ikonli.bootstrapicons` (the icons) and, for an icon node of its own (`FontIcon`),
 `org.kordamp.ikonli.javafx`.
 
+An application whose chat is to make a sound adds the dependency `org.openjfx:javafx-media` and
+`requires javafx.media;`. karthu-fx requires the module statically, so an application that leaves
+it out needs nothing of it, and its chat stays silent. An application that lists the modules of its
+runtime by hand, for `jlink` or an app image, names `javafx.media` there too, and one that lists
+the resources of a native image names the sounds, which `docs/components.md` gives by path.
+
 Only these packages are API. Anything else in the jar is internal and not exported:
 
 | Package | Holds |
@@ -42,7 +48,7 @@ Only these packages are API. Anything else in the jar is internal and not export
 | `org.karthu.fx.form` | form inputs, the form row, search fields |
 | `org.karthu.fx.markdown` | `MarkdownView` and what an application plugs into it |
 | `org.karthu.fx.command` | `CommandRegistry`, `Command`, `Shortcut`, the `ShortcutsDialog` and `ShortcutsEditor` (from 1.1.0-RC2) |
-| `org.karthu.fx.sidebar` | `SideBar`, `SideBarTab`, `NavigationTree`, `OpenMode`, `SideBarContent` (from 1.1.0-RC2) |
+| `org.karthu.fx.sidebar` | `SideBar`, `SideBarTab`, `NavigationTree`, `OpenMode`, `SideBarContent` (from 1.1.0-RC2), `SideBarAction` (from 1.1.0-RC3) |
 | `org.karthu.fx.chat` | `ChatList`, `ChatView` and their `ChatModel` of people, rooms, messages and files (from 1.1.0-RC3) |
 | `org.karthu.fx.dialog` | `CustomDialog` |
 | `org.karthu.fx.settings` | settings dialog and its model |
@@ -116,7 +122,9 @@ Keep these; most mistakes come from breaking one of them.
     `NavigationTree`.** Do not build a collapsible panel, a tree with a search field of its own, or
     Expand All and Collapse All yourself. Give the tree the application's own `TreeItem`s: its
     open handler and its cells receive the application's values, also during a search, and the
-    user's folding comes back after it.
+    user's folding comes back after it. A button on the stripe that runs an action and opens no
+    panel, such as *Lock*, is a `SideBarAction`: one with a key is made from that key's `Command`,
+    and one that applies only at times is hidden meanwhile, its command disabled with it.
 19. **The side bar stores nothing, and its keys are commands of the window's registry.** Keep
     `contentWidth`, the selected tab's id and `collapsed` with the application's settings and set
     them again at start. Hand the side bar the window's `CommandRegistry` with `registerCommands`,
@@ -136,8 +144,11 @@ Keep these; most mistakes come from breaking one of them.
     and `unreadBesidesMessages` to 0; when the window comes back with a room open, call
     `readerReturns()` first),
     `showMeOnline` (send it), `layout` (store it for the account and set it again at start,
-    `ChatLayout.EMPTY` the first time), and a room's `saveMode` and `saveFolder` (store them for
-    the device and set them again at start).
+    `ChatLayout.EMPTY` the first time; to file new rooms of a kind into a folder of their own, set
+    `layout.withUnplacedRoomsIn(name, ids)` when it is not the same layout, and store it as the
+    reader's change), the model's `soundsOff` and a room's `saveMode`,
+    `saveFolder`, `notificationSound` and `volume` (store them for the device and set them again at
+    start).
 23. **Each handler of the `ChatView` is an action the application does in its backend, and the
     outcome shows in the model.** The view does none of it itself; a handler not set leaves its
     action off.
@@ -146,13 +157,29 @@ Keep these; most mistakes come from breaking one of them.
     - `onLoadOlder`: put the next page of older messages in front of the room's messages and set
       `hasOlder`, then complete the stage.
     - `onSendFiles`: send each path as a message of its own, its `ChatFile` in the room's `uploads`
-      with its transfer while it moves.
+      with its transfer while it moves, two or more paths as one group (rule 31). The view calls it
+      when the reader sends, not when a file is attached: the paperclip, a drop, *Share a file* and
+      a paste of files copied in a file manager or of an image (Ctrl+V in the input) attach files to
+      the input, and Enter or the paper plane sends the text through `onSend`, then, once its stage
+      completed, every attached file in one call, for the room they were attached in; with a blank
+      text the files go at once. Pasted files need nothing of their own: they arrive here as dropped
+      ones do, a pasted image as a PNG file in the view's temp folder, which stays until the
+      program ends: read it as any other path.
+    - `getFileSources()`: a `ChatFileSource` per further source of files, such as the files the
+      backend keeps already; its handler gets the open room, opens the application's own dialog and
+      sends what the reader chose there. With a source the paperclip opens a menu, *From this
+      computer...* first; without, it chooses files of the computer at once.
     - `onCancel` and `onRetry`: stop a file's upload or save, or start it again.
     - `onDismiss`: take a file that was not sent out of the room's `uploads`.
     - `onSave`: save the file to the path, its transfer set while it moves, `savedTo` once saved.
-    - `onOpenFile` and `onShowInFolder`: open the saved file, or its folder, on the desktop.
-    - `onDelete`: delete the reader's message for everyone and set its `deletedAt`.
+    - `onOpenFile` and `onShowInFolder`: open the saved file with its program, or show it in its
+      folder, through `SystemFiles`.
+    - `onDelete`: delete the reader's message for everyone and set its `deletedAt`. The view calls
+      it once the reader confirms, or at once for Shift and a click on the trash: it never asks.
     - `onOpenLink`: open the address, the application deciding whether and how.
+    - `onTyping`: pass the reader's typing on to the backend, which tells the others in the room;
+      never call it yourself. The view calls it with `true` when the reader starts writing and
+      every 3 seconds while the reader goes on, and with `false` when the reader stops.
 24. **A room's `files` holds every file of the room, the same `ChatFile` objects as its loaded
     messages.** Fill it from the backend, also with the files of messages not loaded, add the file
     of a new message and take out a deleted one's; never put a copy there, so that a transfer and
@@ -167,7 +194,8 @@ Keep these; most mistakes come from breaking one of them.
     name, the room's settings, the questions of the `ChatAction`s `Confirm`, `AskName` and
     `AskPersons`, and *New room* open with `show()` over the components' window, and not while the
     components lie in no showing window; the save dialog and the choice of files are the platform's,
-    modal to that window, and open only while it shows too.
+    modal to that window, and open only while it shows too, as does the paperclip's menu. A source
+    of files opens the application's own dialog: open it over the same window.
 27. **A chat room's state is in the application's words.** Set a room's `mark` for its row of the
     list (*Invitation*, *Removed*), its `notice` in the input's place with the `ChatAction`s the
     reader may take, null once the reader writes there again, and its `lines` for what happened
@@ -186,6 +214,40 @@ Keep these; most mistakes come from breaking one of them.
     completes, so a second click never calls the backend twice. Show the outcome, a refusal too,
     in the model. Make `Confirm` destructive for what cannot be undone, such as *Delete room* or
     *Leave room*.
+30. **A chat rings only if the application gives it sounds.** Fill `model.getSounds()` with what
+    the reader may choose: `ChatSound.standard(model.getTexts())` gives the library's four, and a
+    sound of the application's own is a `ChatSound` of an id to store it by, a name to show and the
+    URL of its file as text. The list, empty by default, is the switch of the whole feature: while
+    it is empty nothing rings, a room's settings offer no sound and the list shows no switch. The
+    list takes the names from the texts as they stand, so build it again after changing them. The
+    chat rings when a room's `unreadCount` rises above what the room brought into the model, so a
+    room the reader is looking at, whose count the application keeps at 0, stays silent by itself,
+    and so do a model that is not connected and two seconds after a sound. The list's switch *All
+    sounds off* writes the model's `soundsOff`; an application that keeps the switch in its
+    settings instead calls `chatList.setSoundsSwitchVisible(false)` and binds its own switch to
+    `soundsOff` both ways, never a second value of its own.
+31. **The files the reader sends together are one group, which the application gives them and
+    carries.** The view hands the files attached to the input, by a drop, the paperclip, *Share a
+    file* or a paste, to `onSendFiles` in one call when the reader sends. In `onSendFiles` with two
+    or more paths, make one `ChatFileGroup`, a fresh id and the number of paths, and give it to the
+    `ChatFile` of every upload; so does a source of files that sends several files at once. Carry
+    the group's id and count with each file's message to the other members, and give the `ChatFile`
+    of each such message the same group; a message without them shows as a single file. Give the
+    message of a sent upload the upload's own `ChatFile` object, so that the file keeps the place
+    where the reader sent it. Count a group as one unread message: raise the room's `unreadCount`
+    for the first message of a group the reader has not seen, and not for its later messages; the
+    sound and the line *New messages* follow the count. Saving, cancelling, retrying, closing and
+    deleting need nothing new: the view calls `onSave`, `onCancel`, `onRetry`, `onDismiss` and
+    `onDelete` once per file. `ChatView.groupTileLimit`, 6 unless set, says up to how many files a
+    group shows a tile each; a larger one shows its summary.
+32. **A room's `typing` is who writes in it right now, as the backend reports it.** Fill it from
+    the backend on the JavaFX Application Thread: add a person once when the backend reports that
+    the person types in the room, take the person out when it reports that they stopped, and take
+    the writer out in the same step in which you add the writer's message to the room's
+    `messages`, so that the message takes the hint's place without a gap and the hint does not
+    linger. The view shows the open room's list by itself, by the room's kind: in a group as a
+    bubble at the end of the conversation, in a direct conversation as *typing* in place of
+    *Online* in the header, in the personal conversation not at all, and never the reader.
 
 ## 3. Which component for what
 
@@ -210,18 +272,22 @@ Keep these; most mistakes come from breaking one of them.
 | A settings window with categories | `SettingsDialog` with a `SettingsModel` |
 | On/off | `ToggleSwitch` |
 | Choosing and ordering several items out of many | `TwinColumnSelector<T>` |
+| Table columns as wide as their content, the rest of the width shared out | `ColumnFit.apply(table)` |
+| An action shown as an icon, its text as tooltip and for a screen reader | `IconButtons.decorate` |
 | A list of key-value pairs, such as HTTP headers | `KeyValueEditor` |
 | Menu items, buttons and keys of the application's commands, keys the user may change | `CommandRegistry` with `Command`s |
 | A dialog in which the user changes the keys | `ShortcutsDialog` |
 | The same on a settings page of the application's own | `ShortcutsEditor` |
 | Panels at the left or right edge of a window, one open at a time, collapsed to a stripe, as an IDE's tool windows | `SideBar` with `SideBarTab`s |
+| A button on the side bar's stripe below the tabs that runs an action and opens no panel, such as *Lock* | `SideBarAction` in the side bar's `getActions()` |
 | A tree of the application's entries with a search field, to open one, in a side bar or alone | `NavigationTree<T>` |
 | Header buttons, menu items or the focus of a panel's own content | `SideBarContent` |
 | A chat's conversations in the reader's folders, with unread counts, in a side bar tab | `ChatList` on a `ChatModel` |
-| One conversation of a chat: messages as Markdown, the input, files and their transfers, the search | `ChatView` on the same `ChatModel` |
+| One conversation of a chat: messages as Markdown, the input, files and their transfers, the files of one send as one entry, the search, who is typing | `ChatView` on the same `ChatModel` |
 | Light, dark or the operating system's colour scheme | `ThemeManager.setAppearance(Appearance)` |
 | A colour of the application's own, in both schemes | a token of its own under `.root:light` and `.root:dark`; in code `ThemeManager.colorSchemeProperty()` |
 | Window position and size kept between runs | `ConfigService`, `WindowState` |
+| Opening a local file with its program, showing it in the file manager | `SystemFiles` |
 | The window's icon | `StageIcons.setIcon(stage, image)` |
 
 ## 4. Samples
@@ -244,7 +310,8 @@ stage.show();
 ```
 
 `config` is a `ConfigService` the application creates once and starts with `initialize()`. Leave
-it out if the window's place need not be kept.
+it out if the window's place need not be kept. A stored place that no screen shows, as of a window
+closed while minimized, opens centred on the primary screen: the application checks nothing.
 
 ### Colour scheme
 
@@ -524,7 +591,8 @@ view.setContextMenuCallback((items, place) -> {
   gets the address as written.
 - Relative image addresses resolve against `setImageBase`. Images from the internet load only
   after `setRemoteImages(true)`.
-- Java, JSON, YAML, SQL, XML/HTML, Bash, PowerShell and Markdown are coloured without any setup.
+- Java, Pascal, JSON, YAML, SQL, XML/HTML, Bash, PowerShell and Markdown are coloured without any
+  setup.
   An own language is a `CodeLexer` in `getCodeLanguages()` under the name used after the fence.
 - `setMarkdown` shows another document, from the top. `updateMarkdown` sets a new version of the
   shown one, such as a file read again after it changed, and keeps the reader's place and the
@@ -754,6 +822,14 @@ ThemeManager.apply(scene);
 CommandRegistry registry = new CommandRegistry(scene);
 sideBar.registerCommands(registry, registry.addGroup("view", "View"), "sidebar");
 
+BooleanProperty canLock = new SimpleBooleanProperty(true);
+Command lockCommand = registry.addCommand(registry.addGroup("window", "Window"), "window.lock", "Lock Window",
+        Shortcut.of(KeyCode.L, Shortcut.Modifier.CTRL), this::lockWindow);
+lockCommand.disabledProperty().bind(canLock.not());
+SideBarAction lockAction = new SideBarAction("Lock", BootstrapIcons.LOCK, lockCommand);
+lockAction.visibleProperty().bind(canLock);
+sideBar.getActions().add(lockAction);
+
 sideBar.setContentWidth(storedWidth());
 for (SideBarTab tab : sideBar.getTabs()) {
     if (tab.getId().equals(storedTabId())) {
@@ -787,6 +863,16 @@ sideBar.collapsedProperty().addListener(keepLayout);
 - A side bar whose menus hold only *Hide* leaves the menu button out with
   `sideBar.setMenuButtonVisible(false)` (from 1.1.0-RC3): the hide button does the same, and a right
   click on the header still opens the menu.
+- From 1.1.0-RC3 on, `getActions()` takes buttons at the foot of the stripe, below the tabs, that
+  run an action and open no tab: a `SideBarAction` has a text, its button's tooltip and accessible
+  text, an icon, and a `Runnable` or, for an action with a key, that key's `Command`, which a click
+  runs and whose key the tooltip names, *Lock (Ctrl+L)*. A click leaves the open tab, the collapsed
+  flag and the focus as they were. As the tabs' buttons, an action's is no stop of the Tab key: the
+  command's key reaches it. Hide an action while it does not apply, here while `canLock` is false,
+  and disable its command with it, so that neither the button nor the key runs; a hidden action
+  takes no room. `lockWindow` stands for the application's own action; a window that also shows a
+  chat conceals its secrets in this command first, see *Chat* below. Put no button of your own
+  beside the stripe.
 - `registerCommands` adds *Show Guide* and *Show Notes* on Alt+1 and Alt+2, *Hide Side Bar* on
   Shift+Escape while the focus is in the side bar, and *Search in Side Bar* without a key; the
   stripe's tooltips name the keys. Register once, before `registry.setChangedShortcuts(...)`
@@ -806,20 +892,27 @@ sideBar.collapsedProperty().addListener(keepLayout);
 
 ```java
 ChatModel model = new ChatModel();
-ChatPerson lena = new ChatPerson("lena", "Lena", "Lena Brandt");
-ChatPerson anna = new ChatPerson("anna", "Anna", "Anna Keller");
+ChatPerson lena = new ChatPerson("lena", "Lena");
+ChatPerson anna = new ChatPerson("anna", "Anna");
 anna.setOnline(true);
+anna.setColor(Color.web("#F2C94C"));
 ChatRoom withAnna = new ChatRoom("room-17", ChatRoomKind.DIRECT, "Anna");
 withAnna.getMembers().addAll(lena, anna);
-ChatMessage plan =
-        new ChatMessage(41, anna, Instant.parse("2026-12-08T09:15:00Z"), "The **plan** is ready.");
+ChatMessage plan = new ChatMessage(41, anna, Instant.parse("2026-12-08T09:15:00Z"),
+        new ChatContent.Text("The **plan** is ready."));
 plan.setNote("Sent at 09:40 by Anna's clock, 25 minutes from the server's time.");
 withAnna.getMessages().add(plan);
+withAnna.getMessages().add(new ChatMessage(42, anna, Instant.parse("2026-12-08T09:16:00Z"),
+        new ChatContent.Secret("WLAN Zuhause", "correct horse battery staple")));
 withAnna.setHasOlder(true);
 withAnna.setUnreadCount(1);
 model.setMe(lena);
 model.getRooms().add(withAnna);
 model.setLayout(storedChatLayout());
+model.getSounds().setAll(ChatSound.standard(model.getTexts()));
+model.setSoundsOff(storedSoundsOff());
+withAnna.setNotificationSound(model.getSounds().getFirst());
+withAnna.setVolume(0.7);
 
 IntegerProperty unread = new SimpleIntegerProperty();
 InvalidationListener sumUnread = observable -> unread.set(
@@ -836,18 +929,26 @@ SideBar sideBar = new SideBar();
 sideBar.setMenuButtonVisible(false);
 sideBar.getTabs().add(chats);
 
+SystemFiles systemFiles = new SystemFiles(getHostServices()::showDocument);
 ChatView view = new ChatView(model);
 view.setOnSend((room, markdown) -> backend.send(room, markdown));
+view.setOnSendSecret((room, secret) -> backend.sendSecret(room, secret));
 view.setOnLoadOlder(room -> backend.loadOlder(room));
 view.setOnSendFiles((room, paths) -> paths.forEach(path -> backend.upload(room, path)));
+view.getFileSources().add(new ChatFileSource("From my files...", room -> openOwnFilesDialog(room)));
 view.setOnCancel(file -> backend.cancel(file));
 view.setOnRetry(file -> backend.retry(file));
 view.setOnDismiss(file -> model.getOpenRoom().getUploads().remove(file));
 view.setOnSave((file, path) -> backend.download(file, path));
-view.setOnOpenFile(file -> openOnDesktop(file.getSavedTo()));
-view.setOnShowInFolder(file -> openOnDesktop(file.getSavedTo().getParent()));
+view.setOnOpenFile(file -> systemFiles.open(file.getSavedTo())
+        .whenComplete((done, failure) -> reportFailure(failure)));
+view.setOnShowInFolder(file -> systemFiles.showInFolder(file.getSavedTo())
+        .whenComplete((done, failure) -> reportFailure(failure)));
 view.setOnDelete(message -> backend.delete(message));
 view.setOnOpenLink(address -> openLink(address));
+view.setOnTyping((room, typing) -> backend.typing(room, typing));
+view.setSecretShowTime(Duration.ofSeconds(15));
+view.setSecretClipboardTime(Duration.ofSeconds(45));
 
 model.openRoomProperty().addListener((observable, before, room) -> {
     if (room != null && room.getUnreadCount() > 0) {
@@ -857,6 +958,9 @@ model.openRoomProperty().addListener((observable, before, room) -> {
 });
 model.showMeOnlineProperty().addListener((observable, before, show) -> backend.showMeOnline(show));
 model.layoutProperty().addListener((observable, before, layout) -> storeChatLayout(layout));
+model.soundsOffProperty().addListener((observable, before, off) -> storeSoundsOff(off));
+withAnna.notificationSoundProperty().addListener(observable -> storeSound(withAnna));
+withAnna.volumeProperty().addListener(observable -> storeSound(withAnna));
 
 BorderPane window = new BorderPane(view);
 window.setLeft(sideBar);
@@ -874,17 +978,47 @@ scene.windowProperty().flatMap(Window::focusedProperty).addListener((observable,
         room.setUnreadCount(0);
     }
 });
+Command lockCommand = registry.addCommand(registry.addGroup("window", "Window"), "window.lock", "Lock Window",
+        Shortcut.of(KeyCode.L, Shortcut.Modifier.CTRL), () -> {
+            view.concealSecrets();
+            lockWindow();
+        });
 ```
 
 - From 1.1.0-RC3 on. `backend` stands for the application's connection to its chat server. It
-  answers `send` and `loadOlder` with a stage that it completes on its own thread, and it changes
-  the model on the JavaFX Application Thread (`Platform.runLater`): a new message into the room's
-  `messages` and its file into `files`, a message whose author or file it learns only later replaced
-  at its index (`set`), which keeps *New messages* above it, a room's `unreadCount` (the messages by
-  others that were not deleted) while the room is not open, a file's transfer and `savedTo`, a
-  message's `deletedAt`, a person's `online`, the model's `connection`, and a file another device
-  uploads into the room's `arrivingFiles`. `storedChatLayout`, `storeChatLayout`, `openOnDesktop`
-  and `openLink` stand for the application's own settings and the desktop.
+  answers `send`, `sendSecret` and `loadOlder` with a stage that it completes on its own thread, and
+  it changes the model on the JavaFX Application Thread (`Platform.runLater`): a new message into
+  the room's `messages` and its file into `files`, a message whose author or file it learns only
+  later replaced at its index (`set`), which keeps *New messages* above it, a room's `unreadCount`
+  (the messages by others that were not deleted) while the room is not open, a file's transfer and
+  `savedTo`, a message's `deletedAt`, a person's `online` and `color`, the model's `connection`,
+  and a file another device uploads into the room's `arrivingFiles`. `storedChatLayout`,
+  `storeChatLayout` and `openLink` stand for the application's own settings and the browser,
+  `reportFailure` for its usual way of reporting a failed action, and `openOwnFilesDialog` for a
+  dialog of the application's own, such as of the files its backend keeps already.
+- `onTyping` (from 1.1.0-RC3) reports the reader's typing for `backend.typing` to send to the
+  others in the room: `true` at the reader's first change of a blank input, in *Text*, *Code* and
+  *Secret* alike, and again every 3 seconds while the reader goes on; `false` when the reader
+  makes the input blank, opens another room or none, changes nothing for 5 seconds, or switches
+  *Show me online* off. A send ends the typing without `false`: the message ends the others' hint.
+  The view owns this timing and sends nothing in the personal room, while *Show me online* is off,
+  for a draft it puts back when a room opens, or for attached files. Pass every call on as it
+  comes, and never call the handler yourself, so that every application on one backend behaves
+  alike.
+- This `onSendFiles` sends each file alone, so that several files the reader sends at once show
+  as a card each. Take the `onSendFiles` of *Files of one send* below instead, which gives them
+  one group and so one entry. The view calls it when the reader sends: the paperclip, a drop and
+  a paste attach the files to the input, and Enter sends the text first, then the files.
+- `SystemFiles` (from 1.1.0-RC3) opens a saved file with the program the system assigns to it and
+  shows it selected in Explorer or the Linux file manager; on other systems it hands the URI to
+  the host services. Use it for *Open* and *Show in folder*, not `showDocument`, which hands a path
+  on as a web address and may open the browser. Its stages complete on a background thread and
+  `failure` is null when it worked: `reportFailure` hands a failure to the JavaFX Application
+  Thread before it shows it. Links in messages stay with `openLink`.
+- A person's `color` is the colour she chose for her circle, as the backend reports it, such as
+  Anna's light yellow; leave it null for the automatic colour, which the chat derives from her id.
+  The chat draws her initials black or white on it, whichever reads better, the same in both
+  appearances, so do not pick the initials' colour or a colour per appearance yourself.
 - While the window is in the background, the backend leaves what arrives in the open room unread.
   When the window comes back, the last listener calls `model.readerReturns()` and only then marks
   the room read: the model reads the count first, and the view draws *New messages* above what
@@ -895,17 +1029,109 @@ scene.windowProperty().flatMap(Window::focusedProperty).addListener((observable,
   is far from the server's: the card shows a small icon beside the message's time with the note in
   its tooltip, and on a message that is not verified the note also in the mark's tooltip, after the
   verification note. Leave it null for a message without a hint, which then shows no icon.
+- A message's content is a `ChatContent.Text`, its Markdown, or a `ChatContent.Secret`, a label and
+  a value such as a password: the card shows the label, exactly eight stars and *Show*, which
+  reveals the value for the view's `secretShowTime`; the search finds the label, never the value.
+  Its copy button and *Copy secret* put the value on the clipboard and clear it after
+  `secretClipboardTime`: copy a secret no other way. Set `onSendSecret` to offer the input's mode
+  *Secret*, a label and a masked value; the handler gets a `ChatContent.Secret`, whose `toString`
+  leaves the label and the value out: log neither, nor put them into the stage's reason. A message
+  without content is one the device cannot read yet: set its content once it can. Set
+  `secretShowTime` and `secretClipboardTime` from the application's settings, any time above zero
+  (10 and 30 seconds unless set), and bound them there.
+- When the application locks its window or otherwise takes the chat out of the reader's sight,
+  call `view.concealSecrets()` first (from 1.1.0-RC3), as the command *Lock Window* does here:
+  every revealed value hides, the value of a secret being written masks again, and the clipboard
+  is cleared while it still holds a secret the view copied, its countdown ending; the drafts and the
+  open room stay. `lockWindow` stands for the application's own lock, which covers the window.
+  `lockCommand` is the side bar sample's, with the concealment in its action. A registry refuses a
+  second group `window` and a second command `window.lock` with an `IllegalArgumentException`, so
+  a window with both samples adds this one in place of the side bar sample's and hands it to the
+  lock action there.
 - The list and the view share the model: a click on a row opens its room in the view. The view's
   commands hold while the focus is in it: Ctrl+F searches the conversation, Ctrl+Shift+1 and
   Ctrl+Shift+2 show the tabs *Chat* and *Files*. The keys it handles itself (Enter, Shift+Enter,
-  Escape, Shift+F10) it adds as fixed commands, so do not add them again; the list adds its
-  Shift+F10 the same way, with a prefix of its own. Register them once, before the registry gets
+  Escape, Delete, Ctrl+Shift+V, Shift+F10) it adds as fixed commands, so do not add them again;
+  the list adds its Shift+F10 the same way, with a prefix of its own. Register them once, before the registry gets
   the user's keys back with `setChangedShortcuts`.
 - A room's `saveMode` and `saveFolder` are the reader's per device: store them when they change, as
   the layout, and set them again at start. Tell the model the reader's storage with
   `setStorageUsed` and `setStorageLimit` to show *9.8 GB of 50 GB used* under the files.
+- A table of files of the application's own beside the chat, such as the reader's files on the
+  server, shows a file's actions as the chat does, on a file's card and in the tab *Files* (from
+  1.1.0-RC3):
+  `ChatFileAction.SAVE.iconButton(model.getTexts())` and its siblings `OPEN`, `SHOW_IN_FOLDER`,
+  `CANCEL` and `RETRY` give the same icons with the chat's texts as tooltips, and
+  `ColumnFit.apply(table)` the same column widths.
 - Translate through the model's texts, such as `model.getTexts().setUnreadText("{0} ungelesen")`,
-  which the tab's badge follows here, and `setChooseConversationText`.
+  which the tab's badge follows here, and `setChooseConversationText`. The input's context menu is
+  the view's own, so its entries *Undo* to *Select all* are texts of the model too
+  (`setInputUndoText` to `setInputSelectAllText`): translate them with the others.
+
+### Files of one send
+
+```java
+view.setGroupTileLimit(8);
+view.setOnSendFiles((room, paths) -> {
+    ChatFileGroup group = paths.size() < 2 ? null
+            : new ChatFileGroup(UUID.randomUUID().toString(), paths.size());
+    for (Path path : paths) {
+        String name = path.getFileName().toString();
+        ChatFile upload = new ChatFile(name, path.toFile().length(),
+                URLConnection.guessContentTypeFromName(name), model.getMe(), Instant.now(), group);
+        room.getUploads().add(upload);
+        backend.upload(room, path, upload);
+    }
+});
+backend.setOnSent((room, upload, sent) -> {
+    room.getUploads().remove(upload);
+    room.getMessages().add(new ChatMessage(sent.number(), model.getMe(), sent.sentAt(), null, upload));
+    room.getFiles().add(upload);
+});
+Set<String> countedGroups = new HashSet<>();
+backend.setOnFileMessage((room, received) -> {
+    ChatFileGroup group = received.groupId() == null ? null
+            : new ChatFileGroup(received.groupId(), received.groupCount());
+    ChatFile file = new ChatFile(received.name(), received.size(), received.type(), received.sender(),
+            received.sentAt(), group);
+    room.getMessages().add(
+            new ChatMessage(received.number(), received.sender(), received.sentAt(), null, file));
+    room.getFiles().add(file);
+    boolean firstOfItsGroup = group == null || countedGroups.add(group.id());
+    if (firstOfItsGroup && received.sender() != model.getMe() && room != model.getOpenRoom()) {
+        room.setUnreadCount(room.getUnreadCount() + 1);
+    }
+});
+```
+
+- From 1.1.0-RC3 on. This `onSendFiles` takes the place of the *Chat* sample's. The files of one
+  call with two or more paths, the files the reader attached and sent together, get one
+  `ChatFileGroup`, a fresh id and the number of paths, in the `ChatFile` of every upload; one path
+  goes without a group, as before. A `ChatFileSource` whose dialog sends several files at once
+  gives them a group the same way.
+- `backend.upload` sends the file as a message of its own, one after the other as before, carries
+  the id and count of its group (`upload.getGroup()`) along with the message, and sets the upload's
+  transfer while it moves. Once the server took the file, the backend calls the handler of
+  `setOnSent` on the JavaFX Application Thread with the message's number and time: the message
+  gets the upload's own `ChatFile` object, never a copy, so that the sent file keeps the place
+  where the reader sent it.
+- `received` stands for what the server delivers of a file's message, another member's or one the
+  reader sent from another device, with the group's id and count when the sender's application
+  sent them along. The `ChatFile` of each such message gets a group of that id and count, and the
+  view folds the messages of one id into one entry where the first of them stands, which grows as
+  the files arrive. A message without them shows as a single file, as one from an application
+  that sends no groups.
+- A group counts as one unread message: `countedGroups` keeps the groups the application counted
+  or the reader saw in the open room, so a room's `unreadCount` rises for the first file of a send
+  and not for its later ones. The chat rings once, and *New messages* stands above the entry.
+- The view does the rest. The entry's header goes by its author, *Sending 22 files* or *22 files
+  sent* on every device of the sender and *3 of 22 files* for the others. *Cancel all*, *Retry
+  the files not sent*, the entry's close button, *Save all...* and *Delete all* call `onCancel`,
+  `onRetry`, `onDismiss`, `onSave` and `onDelete` once per file, and a tile calls its file's
+  handlers, so there is no handler to add. The tab *Files* keeps one row per file.
+- `groupTileLimit`, 6 unless set: a group of at most this many files shows a tile per file, a
+  larger one its summary with *Show all 22 files*, from its first file on. Translate the entry's
+  texts through the model's texts, such as `setFileGroupText("{0} Dateien")`.
 
 ### A chat room's state
 
@@ -923,7 +1149,7 @@ birthday.setUnreadCount(1);
 birthday.setUnreadBesidesMessages(1);
 model.getRooms().add(birthday);
 
-ChatPerson ben = new ChatPerson("ben", "Ben", "Ben Okafor");
+ChatPerson ben = new ChatPerson("ben", "Ben");
 ChatRoom family = new ChatRoom("room-31", ChatRoomKind.GROUP, "Family");
 family.getMembers().addAll(lena, anna);
 family.getMemberLines().setAll(
@@ -985,6 +1211,36 @@ model.getRooms().add(climbing);
   without, such as a member line's state or a room's mark, take null or blank for none. The rooms'
   lists of lines, member lines and actions and the persons of a new room refuse a null element.
 
+### Who is typing
+
+```java
+backend.setOnPersonTyping((room, person, typing) -> {
+    if (!typing) {
+        room.getTyping().remove(person);
+    } else if (!room.getTyping().contains(person)) {
+        room.getTyping().add(person);
+    }
+});
+backend.setOnMessage((room, message) -> {
+    room.getTyping().remove(message.getAuthor());
+    room.getMessages().add(message);
+});
+```
+
+- From 1.1.0-RC3 on. `backend` reports on the JavaFX Application Thread that a person types in a
+  room, again every few seconds while the person writes, and that the person stopped; when it
+  hears nothing of a writer for a while, such as 6 seconds, it forgets the writer and reports the
+  stop too. Which readers the server tells, and when it forgets a writer, is the application's.
+- A report that comes again while the person is in the list changes nothing: the list holds each
+  writer once, in the order they began.
+- The message takes its writer out in the same step in which it goes into the room's
+  `messages`: the view's hint goes as the message arrives, without a gap and without lingering.
+- The view does the rest. In a group the bubble stands between the last message and the input,
+  with the avatars of the first three writers and *Anna is typing*, up to *Several people are
+  typing*; the input does not move, and the newest message stays in view. In a direct
+  conversation the header says *typing* under the other person's name in place of *Online*. The
+  texts are `ChatTexts.typingOneText` to `typingSeveralText` and `typingText`.
+
 ### Controls
 
 ```java
@@ -1003,6 +1259,17 @@ KeyValueEditor headers = new KeyValueEditor();
 headers.setTitle("Headers");
 headers.getEntries().add(new KeyValueEntry("Accept", "text/csv"));
 List<KeyValueEntry.Snapshot> pairs = headers.snapshot();
+
+TableColumn<String, String> fileName = new TableColumn<>("Name");
+TableColumn<String, String> fileSize = new TableColumn<>("Size");
+TableView<String> files = new TableView<>(FXCollections.observableArrayList("Plan.pdf"));
+files.getColumns().setAll(List.of(fileName, fileSize));
+ColumnFit.apply(files);
+
+SimpleStringProperty openText = new SimpleStringProperty("Open");
+Button open = IconButtons.decorate(new Button(), BootstrapIcons.BOX_ARROW_UP_RIGHT, openText);
+List<String> opened = new ArrayList<>();
+open.setOnAction(event -> opened.add(files.getSelectionModel().getSelectedItem()));
 ```
 
 - `ToggleSwitch`: Tab reaches it and Space toggles it. It shows no text, so give it the
@@ -1011,6 +1278,16 @@ List<KeyValueEntry.Snapshot> pairs = headers.snapshot();
   factory. `getSelectedItems()` is live and in the user's order.
 - `KeyValueEditor`: `getEntries()` is the live list, `snapshot()` an immutable copy without empty
   rows. It marks duplicate and missing keys but never refuses input.
+- `ColumnFit.apply` (from 1.1.0-RC3): every column resizable, each as wide as its header and the
+  first 30 rows need, never narrower than its header, and the rest of the width shared across all
+  columns, so the table fills it. Call it after the columns are set; call `ColumnFit.refit(table)`
+  when the table shows other content, such as another folder's files. Give the list an extractor of
+  what a row shows: a row that then grows past its column, such as a file's state while it is
+  saved, fits the columns again until the reader drags one. Set no widths or resize policy of your
+  own on such a table, and store none: it fits afresh each time.
+- `IconButtons.decorate` (from 1.1.0-RC3): the theme's icon button for an action in a narrow
+  place, such as a table's row: the icon only, the action's text as tooltip and accessible text,
+  both following the text. Give it a style class of your own for the icon's size and colour.
 
 ### Dialogs
 

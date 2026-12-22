@@ -13,6 +13,9 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   look, and tells a screen reader its role, text and state.
 - `SideBarTab.badge`, a count on the tab's stripe button, and `SideBar.menuButtonVisible`, which
   leaves out the header's menu button.
+- `SideBarAction` in `SideBar.getActions()`: a button at the foot of the stripe, below the tabs,
+  that runs an action of the application and never becomes the selected tab, made from a
+  `Runnable` or from a `Command`, whose key its tooltip names; a hidden action takes no room.
 - `MarkdownView.fitToContent`: the view sizes itself to its text, without scroll bars; a code
   block's copy button covers no code.
 - `MarkdownView.keepLineBreaks`: a single line break in a paragraph shows as a line break, as in a
@@ -24,12 +27,70 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   switch *Show me online*, and its own key in the window's list of keys (`registerCommands`).
 - `ChatView`: messages as Markdown cards with their line breaks as typed, an input for text and
   code, older messages as the reader scrolls up, and deleting and copying a message.
-- `ChatView`: files sent and saved with their progress, and a tab of the room's files.
-- `ChatView`: files another device uploads, each as a card with its progress on the sender's side
-  (`ChatRoom.arrivingFiles`, `ChatArrivingFile`).
+- `ChatView`: files sent and saved with their progress, and a tab of the room's files. A file the
+  reader sends stands among the messages at the time they sent it, and what others write
+  meanwhile goes below it; once sent, it keeps that place while the view shows the room, when the
+  application gives its message the upload's `ChatFile`.
+- `ChatView`: files attached before they are sent. The paperclip, a drop, *Share a file* and a
+  paste put them in a strip above the text, *3 files to send*, a tile per file with its type's
+  icon, or an image's thumbnail, its short name and an × that takes it back; above
+  `groupTileLimit` the strip shows *Show all 22 files*, as a group's entry does. *Remove all* in its
+  head and Escape in the text take every file back, Delete or Backspace the file whose tile has
+  the focus; the tiles are in the tab order, and the keys are the view's fixed commands
+  `<prefix>.remove.all.attached` and `<prefix>.remove.attached`. The files belong to the room's
+  draft. Enter or the paper plane sends the text first, then all attached files to `onSendFiles`
+  in one call, also with a blank text; when the text fails, both stay. In *Secret* the strip is
+  disabled and its files wait, since a secret goes alone, and a drop, the paperclip, its menu's
+  entries and *Share a file* attach nothing and call no source, the input saying why
+  (`ChatTexts.filesNotInSecretText`). The strip's texts are
+  `ChatTexts.attachedFileText`, `attachedFilesText`, `removeAttachedText` and
+  `removeAllAttachedText`.
+- `ChatView`: files copied in a file manager and images, such as a screenshot, paste into the
+  input. Ctrl+V (Cmd+V on the Mac), Shift+Insert and *Paste* in the text's context menu attach
+  them, the folders left out and named under the input, and paste a text as before; files win
+  over the paths a file manager adds as text, and text over the picture an office program adds to
+  it. Ctrl+Shift+V pastes what Ctrl+V passed over, the view's fixed command `<prefix>.paste.other`
+  (`ChatTexts.pasteOtherCommandText`). A pasted image becomes a PNG file in a temp folder of the
+  view, named after the moment of the paste, *Image 2026-12-21 15.36.38.png*
+  (`ChatTexts.pastedImageText`), attached once written, or, when it cannot be written, not
+  attached, the input saying so (`ChatTexts.imageNotPastedText`); taken back before sending it is
+  deleted, sent it stays until the program ends. The text's context menu is the view's own, so
+  that its *Paste* also takes files and images: its entries, JavaFX's *Undo* to *Select all*, are
+  `ChatTexts` too (`inputUndoText` to `inputSelectAllText`), translated with the others. Pasted files and images reach `onSendFiles` as dropped files do. In *Secret*
+  and in a room with a notice nothing pasted is attached, and the input says why
+  (`ChatTexts.filesNotInSecretText`, `nothingToThisRoomText`); a text pastes as before, and the
+  secret's label takes plain text only.
+- `ChatView`: files another device uploads, each as a card with its progress on the sender's side,
+  among the messages at the time the upload was announced (`ChatRoom.arrivingFiles`,
+  `ChatArrivingFile`).
+- `ChatView`: the files of one send as one entry, for the sender and for every member, where its
+  first file stands, which keeps its place as the others join it. The application gives the files
+  of one send a shared `ChatFileGroup`, an id and the number of files, and carries it with each
+  file's message (`ChatFile.getGroup`); files without a group show one by one, as before. The
+  entry's header says *Sending 22 files* with the files sent (*3/22*), *22 files sent* on every
+  device of the sender, or *3 of 22 files* for the members, over a bar of all files; a tile per
+  file shows its type's icon, its name shortened in the middle, a small bar and a mark for done,
+  failed or cancelled.
+- `ChatView.groupTileLimit`, 6 by default: a send of more files stays a compact entry, its header,
+  for the sender the line of the file that goes now, and *Show all 22 files*, which unfolds the
+  tiles in an area of at most three rows that scrolls. A search hit in the name of a group's file
+  brings the entry into view, unfolded, with the file's tile marked.
+- `ChatView`: a group's actions go through the handlers of single files, once per file, so the
+  application adds none. A tile offers what a file's card offers, the first action as a button
+  under the pointer and all of them in its context menu, for the sender's own sent file also
+  *Delete*. The header offers *Cancel all* and *Retry the files not sent* (`onCancel`,
+  `onRetry`), and *Save all...*, which asks for a folder once, or goes straight into the room's
+  folder when the room saves into its folder, and calls `onSave` per file under a free name
+  (*Photo (2).jpg*). The entry's context menu, from a right click, the menu key or Shift+F10,
+  holds these, *Show all files* and *Delete all*, which asks once, *Delete these 3 files for
+  everyone?*, and calls `onDelete` per message. A file not sent stays in the group in red with *Try
+  again* and its close button, a group of which nothing was sent closes as a whole, a deleted file
+  leaves the tiles and the header's count, and a group whose files are all deleted shows the
+  placeholder of a deleted message.
 - `ChatView`: the line *New messages* above a room's unread messages, counted as the host counts
-  them, the reader's own and deleted messages left out; it stays above a message the host replaces
-  at its index.
+  them, the reader's own and deleted messages left out and the files of one send as one message, so
+  that the line stands above the send's entry when it is the oldest of them; it stays above a
+  message the host replaces at its index.
 - `ChatModel.readerReturns`: a window that comes back from the background tells the chat, and the
   view draws *New messages* above what arrived meanwhile, moving the list there only for a reader
   who was at the end.
@@ -61,10 +122,112 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   below the rows, and a command, registered while `onNewRoom` is set, whose dialog asks the name and
   the persons to invite (`onNewRoom`, `getNewRoomPersons`), and a room's actions in its context
   menu, such as *Remove from list* for a room that ended for the reader (`ChatRoom.listActions`).
+- `ChatView`: secrets, such as a password, as a message's content beside a Markdown text
+  (`ChatMessage.content`, `ChatContent.Text`, `ChatContent.Secret`): the card shows the label,
+  eight stars and *Show*, which reveals the value for the view's `secretShowTime`; *Show* and the
+  copy button keep their place through a reveal and the countdown; the search finds the label,
+  never the value, and the context menu offers no *Copy text* for it.
+- `ChatView`: a secret's copy button and *Copy secret* put its value on the clipboard with the
+  marks that keep it out of the clipboard histories of Windows and KDE, count down on the button,
+  and clear the clipboard after the view's `secretClipboardTime` and when the window of the copy
+  is hidden, also after the view left it, if it still holds the value.
+- `ChatView`: the input's mode *Secret*, offered while `onSendSecret` is set: a label, a masked
+  value of several lines with an eye that shows it, and a switch that trims the value's ends; the
+  value never goes to the clipboard, and each room keeps its secret's draft in memory.
+- `ChatView.concealSecrets()`: hides every revealed secret at once, masks the value of a secret
+  being written again, and clears the clipboard while it holds a secret the view copied, for an
+  application whose window locks.
+- `ChatView.onTyping`: the view reports the reader's typing in the open room for the application
+  to pass on to its backend, `true` when the reader starts writing, in *Text*, *Code* and *Secret*
+  alike, and every 3 seconds while the reader goes on, `false` when the reader makes the input
+  blank, opens another room, changes nothing for 5 seconds or switches *Show me online* off; a text
+  of spaces only is blank, as it can never become a message, and a send ends the typing without
+  `false`. Nothing goes in the personal room, while *Show me online* is off, for a draft the view
+  puts back or for attached files. The times are the library's, not settings.
+- `ChatView`: the row under the input cuts off no text in a narrow chat: the key hint hides
+  first, then the modes show their icons only, their texts as tooltips.
+- `ChatView`: further sources of files at the paperclip, such as the files the application's
+  backend keeps already (`getFileSources`, `ChatFileSource`): with one, the paperclip opens a
+  menu, *From this computer...* first (`ChatTexts.fromThisComputerText`), then the application's
+  entries, each of which hands the open room to the application's own dialog; without, the
+  paperclip chooses files of the computer at once, as before.
 - The showcase: a page for the chat.
+- `ChatSound` and `ChatSoundPlayer`: the sounds a chat plays when a message arrives, four of them
+  shipped with the library and named in `ChatTexts` (`ChatSound.standard`), and a player of the
+  application's own in place of the standard one. The library now requires `javafx.media`
+  statically: an application that leaves it off the module path hears nothing and needs nothing
+  of it.
+- `ChatModel`: a chat rings when something new arrives in it, also while the reader is in another
+  tab and no chat view is in a window. `ChatModel.sounds` is the switch of the feature, empty by
+  default, so nothing rings until an application fills it; `ChatModel.soundsOff` is the reader's
+  one switch over all rooms, and `ChatRoom.notificationSound` and `ChatRoom.volume` are the room's
+  own, which the host stores per device as it stores the save setting. A room's rising unread count
+  rings it, so a chat the reader is looking at stays silent by itself, a room brings what it
+  already has into the model in silence, and a burst of messages rings once.
+- `ChatView`: the reader chooses a chat's sound and its volume in the dialog behind the gear,
+  under *Save files*, while the model has sounds. Choosing plays the sound, and so does a changed
+  volume, once, after a drag, a click on the slider's track or a key, so the choice is made by
+  ear on a plain slider without a scale, and *OK* writes it into the chat as it writes the save
+  setting. The gear appears for the sound setting alone in a view that saves no files.
+- `ChatList`: the switch *All sounds off* under *Show me online*, bound to `ChatModel.soundsOff`,
+  while the model has sounds. It leaves every chat's own sound as it is, so turning the sounds back
+  on brings them all back as they were, and the connection does not disable it.
+- `MarkdownView`: Pascal code colours (`pascal`, `delphi`, `objectpascal`, `lazarus`, `pas`), in
+  the colours of the editor of Lazarus and its reserved words bold, which reach Pascal's blocks
+  alone, through their own tokens `-fx-code-pascal-*-color`. `ChatView` offers Pascal for code.
+- `MarkdownView`: a coloured code block carries the class `code-language-` and its language's
+  first name, such as `code-language-java`, so a stylesheet colours one language apart.
+- `ChatPerson`, made as `new ChatPerson(id, displayName)`: the display name shows on cards and in
+  headers, and the tooltip over it shows the display name and below it the person name, the id,
+  so that two people of the same display name stay apart (`ChatTexts.personTooltipText`, `{0}`
+  the display name, `{1}` the id). `ChatPerson.color`: the colour a person chose for her circle,
+  which fills every circle of hers in the list, the conversation, the header and the reader's bar,
+  the same in both appearances, with near-black initials on a light colour and white ones on a
+  dark colour; null keeps the automatic colour of her id.
+- `ChatView`: Shift and a click on the trash deletes the reader's message at once, without the
+  question, through `onDelete`; a plain click and the context menu's *Delete* still ask. The
+  trash's tooltip names the Shift click in a second line (`ChatTexts.deleteAtOnceHintText`).
+- `ChatLayout.withUnplacedRoomsIn`: puts every given room the layout does not name into a
+  top-level folder of the given name, made unfolded when missing, and leaves the rooms the reader
+  placed where they are, so that an application files new rooms of a kind, such as direct
+  conversations, into a folder of their own.
+- `ChatList.soundsSwitchVisible`: false hides the row of *All sounds off* in the reader's bar, for
+  an application that offers the switch in its settings; it shows by default.
+- `ColumnFit`: columns of a `TableView` that open as wide as their header and their first rows,
+  never narrower than the header, each resizable, with the rest of the width shared across all
+  columns so that the table fills it; `refit` fits them afresh for other content, forgetting what
+  the reader dragged. A table laid out on a hidden page, such as a tab not chosen, fits when it
+  shows, to the rows it has then; until the reader drags a column, a row that arrives or grows
+  past its column fits them again.
+- `IconButtons.decorate`: makes a button the theme's icon button, the icon only, with the action's
+  text as its tooltip and accessible text.
+- `ChatView`: a file's card in the conversation and the tab *Files* show a file's actions as the
+  same icons, *Save* `download`, *Open* `box-arrow-up-right`, *Show in folder* `folder2-open`,
+  *Cancel* `x` and *Try again* `arrow-clockwise`, with their texts as tooltips and for a screen
+  reader, and *Share a file* above the table is an icon `upload` alike. The table's columns fit
+  their headers and the room's files with every room, and again when a file's state grows, as while
+  it is saved, until the reader drags a column; each can be dragged, and the table fills its width.
+  `ChatFileAction` gives an application's own table of files the same icon buttons.
+- `SystemFiles`: opens a local file with the program the system assigns to it, or a folder in the
+  file manager, and shows a file selected in the file manager, Explorer with `/select` on Windows,
+  started by its full path in the Windows folder, never from the current folder, the file manager
+  over D-Bus with `xdg-open` on the folder as the fallback on Linux, the host services elsewhere;
+  off the JavaFX Application Thread, a failure reported through the returned stage. The chat's
+  samples use it for *Open* and *Show in folder* in place of `showDocument`, which may open a
+  file's path in the browser.
+- `ChatRoom.getTyping()`: the people writing in a room right now, which the application fills from
+  its backend. `ChatView` shows the open room's in a group as a bubble at the end of the
+  conversation, between the last message and the input: the avatars of the first three writers,
+  three pulsing dots and *Anna is typing*, *Anna and Ben are typing*, *Anna, Ben and Carl are
+  typing* or *Several people are typing* (`ChatTexts.typingOneText` to `typingSeveralText`). In a
+  direct conversation the header says *typing* with the dots in place of *Online*, in the accent
+  colour (`ChatTexts.typingText`). Never the reader, nothing in the personal conversation; the
+  input does not move, and the newest message stays in view.
 
 ### Fixed
 
+- Chat: Enter in *New room*, *Invite* and a room's settings presses the default button also while a
+  person's check box or a save choice has the focus, instead of ticking or picking it.
 - `SettingsDialog` shows the given title when no resource bundle holds it, not "Settings".
 - The agent guide's settings sample stores only in `onApply`, not again after OK.
 - `SettingsDialog`: the first change turns Apply on, and a change back turns it off.
@@ -74,6 +237,9 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   leaves it as it was.
 - `CustomDialog`: closing a dialog shown again answers Cancel, not the earlier answer.
 - A label in a `TreeView` cell keeps its own text colour in the theme.
+- `WindowState.applyTo` opens a window whose stored place no screen shows, such as one closed
+  while minimized on Windows at -32000, -32000, centred on the primary screen, and one of size 0
+  with the default size, instead of out of sight with only its taskbar button.
 
 ## [1.1.0-RC2] - 2026-12-08
 
