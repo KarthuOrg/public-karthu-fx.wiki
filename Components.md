@@ -658,7 +658,8 @@ dependency.
   (`ChatTexts`). A room holds its members, those writing in it right now (`typing`), the messages
   the host has loaded (`ChatMessage`, oldest first, and `hasOlder` while there are more), each with
   its content (`ChatContent`: a `Text` of Markdown or a `Secret`, none while the device cannot read
-  it), the files the reader sends (`uploads`), the files another device uploads (`arrivingFiles`),
+  it), the message it answers (`replyTo`, a `ChatReplyTo`) and the reactions people gave it
+  (`reactions`, a `ChatReaction` per person), the files the reader sends (`uploads`), the files another device uploads (`arrivingFiles`),
   every file of the room (`files`), the lines of its history (`lines`), its notice (`notice`) and
   mark (`mark`), its member lines and actions for its settings (`memberLines`, `roomActions`), its
   actions in the list's context menu (`listActions`), and the unread count, which counts the
@@ -887,19 +888,107 @@ dependency.
   the host's order: the host fills it from its backend, on the JavaFX Application Thread, and takes
   a writer out when the backend reports that the writer stopped, and in the same step in which it
   adds the writer's message, so that the message takes the hint's place without a gap. The library
-  never writes it. The view shows the open room's list only. In a group a bubble stands at the end
-  of the conversation, between the last message and the input, laid out like an arriving message:
-  the avatars of the first three writers in their colours, three dots that pulse while it shows, and
-  *Anna is typing*, *Anna and Ben are typing*, *Anna, Ben and Carl are typing* or, from four on,
-  *Several people are typing*, where the avatars show who (`typingOneText` to `typingSeveralText`,
-  the display names in the list's order). In a direct conversation the header's line under the other
-  person's name says *typing* with the three dots, in the accent colour, in place of *Online* or
-  *Offline* (`typingText`), and the presence again once the list is empty; a group's header stays as
-  it is. The personal conversation shows nothing, whatever its list holds, and the reader never
+  never writes it. The view shows the open room's list only. In a group and in a direct
+  conversation alike a bubble stands at the end of the conversation, between the last message and
+  the input, where the reader looks while writing, laid out like an arriving message: the avatars
+  of the first three writers in their colours, three dots that pulse while it shows, and *Anna is
+  typing*, *Anna and Ben are typing*, *Anna, Ben and Carl are typing* or, from four on, *Several
+  people are typing*, where the avatars show who (`typingOneText` to `typingSeveralText`, the
+  display names in the list's order). The header stays as it is. The personal conversation shows
+  nothing, whatever its list holds, and the reader never
   shows, should the host put the reader in; a person the host put in twice shows once. The input
   does not move: a reader at the end of the conversation keeps the newest message in view, one
-  further up the place. The accessible text of the bubble and of the header's line is what they say;
+  further up the place. The accessible text of the bubble is what it says;
   nothing is announced. The list refuses a null person.
+- **Replies** (from 1.1.0-RC3). A message that answers another carries a `ChatReplyTo` in its
+  `replyTo`: the original's number and, where the host's server sends it along, the original
+  message itself (`new ChatReplyTo(41, null)`, `new ChatReplyTo(original)`, which refuses an
+  original of another number). The host sets it when it makes the message, and may set it again,
+  such as when its server sends the original afterwards. The view shows a quote at the top of the
+  reply's bubble, above the content: a stripe in the original author's avatar colour, the author's
+  display name and up to two lines of the original, cut off with an ellipsis, with a hover look. The
+  original is the message of the number among the room's loaded messages, else the one in
+  `ChatReplyTo`, so that a deletion shows at once and a page of older messages that brings the
+  original fills the quote in; a reader at the end of the conversation keeps the newest message
+  whole in view meanwhile. The quote shows a text without its Markdown's marks, as the search reads
+  it, its lines joined; of a code block its first lines; of a secret the lock and its label, or
+  *Secret* without one, never its value; of a file its type's icon and its name; of a deleted
+  original *Message deleted* (`quoteDeletedText`), of an unreadable one the card's placeholder; and
+  without any original *Reply to an older message* (`quoteOlderText`), without a name or a stripe
+  colour, or *Message not found* (`quoteNotFoundText`) once the room has nothing older. The room's
+  state decides which: a room loaded to its start says *Message not found* at once, and a quote
+  turns to it when the room's first page arrives, by a jump to the original or by the reader's own
+  scrolling. A reply to a reply quotes only its own original. A screen reader hears *Reply to
+  Anna: ...* (`quoteAccessibleText`); the search does not count the quote's text.
+- **Replying** (from 1.1.0-RC3). The reader replies once the host sets `onReply`, to a message that
+  offers it by the rule of reacting (see *Reacting* below): ↩ in the bar beside the bubble, in
+  front of the reactions, or *Reply* at the top of the card's context menu and of its text's menu
+  (`replyText`) opens a reply in the open room, in place of one open already. A bar above the input
+  shows the reply icon, *Reply to Anna* (`replyToText`), the original's first line as its quote
+  reads it, never a secret's value, and ✕ (*Cancel reply*, `cancelReplyText`), and the text area
+  takes the focus; a screen reader hears *Reply to Anna: ...* (`quoteAccessibleText`). Escape in
+  the input, or ✕, cancels the reply and keeps the text, and that Escape does nothing else. The
+  reply belongs to the room's draft: another room shows its own reply or none, and back in the room
+  it is there again. While the stage of a sent text or secret runs, ↩ and *Reply* do nothing: the
+  draft, with its reply, waits for the stage's outcome. A text, code or a secret sent while it is
+  open goes to `onReply` as a `ChatReply` of the room, the content and the original, in place of
+  `onSend` or `onSendSecret`,
+  with the same stage: *Sending ...* while it runs, the text and the reply bar cleared when it
+  completes, both kept with the reason when it fails. The host sends the content with the
+  original's number and lets the reply arrive as the reader's message with its `replyTo`. Files
+  attached with the text go to `onSendFiles` after the stage, without the reply; files sent alone go
+  at once, and the reply stays open. When the original is deleted, or the host takes `onReply`
+  away, the reply goes and the text stays.
+- **The jump to the original** (from 1.1.0-RC3). A click on a quote brings the original's card into
+  the middle of the list, unless it is wholly in view, and makes its bubble flash for about 1.5
+  seconds (`:flash`). The list takes the focus with the original's row as the row the keyboard goes
+  on from, but shows it only at the reader's next key in the list. An original that is not loaded,
+  while the room has older messages and the view has `onLoadOlder`, makes the view load older pages
+  one by one, as the search does, until it is there, and then jump; Escape, the reader's scrolling,
+  any key or mouse press in the list, another room or a new jump end the loading, and a page that
+  fails ends it with *Could not load older messages* and *Try again* at the top. Without `onLoadOlder`, or
+  with nothing older, a click on the quote of an original that is not there does nothing.
+- **Reactions** (from 1.1.0-RC3). A `ChatReaction` is a heart, a thumbs-up or a thumbs-down, in this
+  order, each with a fixed id (`heart`, `thumbs-up`, `thumbs-down`) that the host sends and stores;
+  `ChatReaction.byId` gives null for an id the library does not know, such as a newer client's, and
+  `ChatReaction.all()` the three in order. It is a class rather than an enum, so that a list of an
+  application's own reactions can come later without breaking a `switch`. A message's `reactions`
+  map each person to their one reaction, in the order the host put them in: the host fills it from
+  its backend on the JavaFX Application Thread, as it fills the members, a `put` when a person
+  reacts or changes their reaction and a `remove` when they take it back; the library never writes
+  it. A reaction is no new message and raises no unread count. The view shows them as chips inside
+  the bubble, below the content at the start of a line of their own: a chip per reaction at least
+  one person gave, heart, thumbs up, thumbs down, with the reaction's icon in its colour (theme
+  tokens, a red heart and yellow thumbs, not emoji characters) and the count; the bubble is at least
+  as wide as its chips, and the reader's own chip is drawn in the accent colour. A chip's tooltip
+  names the reaction and who gave it, *you* first, then the others in the map's order by their
+  display names, at most ten names, then *and 3 more* (`heartText` to `thumbsDownText`,
+  `reactionTooltipText`, `reactionYouText`, `reactionNamesText`, `reactionMoreText`); a screen
+  reader hears *Heart, 2: you and Anna* (`reactionAccessibleText`). The chips are not in the tab
+  order. A deleted or unreadable message shows no chips, nor does a group of files or any message
+  of the personal conversation, whatever the map holds. A change of the map shows at once, and a
+  reader at the end of the conversation keeps the newest message whole in view as a chip comes or
+  goes. The map refuses a null person or reaction.
+- **Reacting** (from 1.1.0-RC3). The reader reacts once the host sets `onReact`, while a message
+  offers it: a single message's card, readable and not deleted, outside the personal conversation,
+  while the reader may send into the room (the connection is there and the room has no notice), the
+  reader's own messages and others' alike. A click on another's chip gives the reader that reaction,
+  in place of their own, a click on the reader's own chip takes it back, and the tooltip says so
+  under the names (*Click to add yours*, *Click to take yours back*: `reactionAddText`,
+  `reactionTakeBackText`). The card's context menu and the menu of its text start with *Heart*,
+  *Thumbs up* and *Thumbs down*, after *Reply* while the view has `onReply`, the reader's current
+  one checked, which choosing again takes back, then a separator and the entries of before, so the
+  keyboard reacts through the menu key. While the pointer is on the card, or the card has the
+  keyboard focus, a bar beside the bubble holds the three reactions as icon buttons out of the tab
+  order, after ↩ while the view has `onReply`, named in their tooltips, the reader's current one
+  marked, and a click on one reacts as on a chip. It stands towards the middle of the
+  list, beyond the trash of the reader's own message, so that the trash stays next to the bubble;
+  where there is no room beside the bubble, above its corner on the middle side, or at its bottom
+  corner at the list's upper edge. It covers the rows around it rather than moving them. The view
+  hands `onReact` the new reaction, or null, and writes no map: the host writes it at once, under
+  the reader, tells its backend, and undoes it if the backend refuses. Without the handler, or while
+  the message does not offer it, the chips stay, a click on them does nothing, and the menus and the
+  bar hold no reactions; a bar with nothing to hold does not show.
 - **The connection.** While the model's `connection` is not `CONNECTED` (reconnecting with the next
   try, not connected, waiting for the admin's confirmation, or stopped), a notice above the input
   says so with the reason, and the input is disabled, keeping what the reader typed. Sending files
@@ -958,7 +1047,9 @@ dependency.
   the line of the file that goes now, and *Show all 22 files*, which unfolds the tiles in an area of
   at most three rows that scrolls. A tile offers what a file's card offers, and *Try again* also for
   a cancelled upload; the header *Cancel all*, *Retry the files not sent* and *Save all...*, which
-  asks for a folder once; the entry's context menu these and *Delete all*, which asks once. Each
+  asks for a folder once; the entry's context menu these and *Delete all*, which asks once, as
+  does the trash beside the sender's entry; a tile of the sender's sent file has a trash of its own
+  on its top left corner, which deletes as a message's trash does. Each
   calls the view's handler of a single file once per file, so the host adds no handler. The host
   counts a send as one unread message, the search marks a file's tile, and the tab *Files* keeps one
   row per file. Files without a group show one by one, as before.
@@ -1009,7 +1100,7 @@ dependency.
   with it, while what the reader copied since stays. Nothing else changes, the drafts and the open
   room stay, and a call with nothing revealed or copied does nothing.
 - **Deleting and copying.** Every card has a context menu with *Copy text*, which copies the
-  message's Markdown, but for a secret. With `onDelete` set, the reader's own messages that are not
+  message's Markdown, but for a secret, after the reactions while the message offers them. With `onDelete` set, the reader's own messages that are not
   deleted offer *Delete* there and a trash beside the bubble; both ask *Delete this message for
   everyone?*, with *Cancel* the default so that Enter never deletes, and hand the message to
   `onDelete` once the reader confirms. Shift and a click on the trash hands it to `onDelete` at
@@ -1049,7 +1140,7 @@ dependency.
   `storageLimit`, a line under the table says *9.8 GB of 50 GB used*. Every room opens on *Chat*;
   the input keeps its text while *Files* hides it.
 - **Handlers.** A handler not set leaves its action off: its button does not show, or is disabled.
-  The stages of `onSend`, `onSendSecret` and `onLoadOlder` may complete on any thread; the view
+  The stages of `onSend`, `onSendSecret`, `onReply` and `onLoadOlder` may complete on any thread; the view
   takes their outcome onto the JavaFX Application Thread, and a handler that throws or returns no
   stage counts as failed.
 
@@ -1068,6 +1159,8 @@ dependency.
   | `onDelete` | `Consumer<ChatMessage>` | the reader confirmed the deletion of their own message, or deleted it by Shift and a click on the trash |
   | `onOpenLink` | `Consumer<String>` | the reader clicks a link in a message, given the address as written |
   | `onTyping` | `BiConsumer<ChatRoom, Boolean>` | the reader starts writing in the open room (`true`), every 3 seconds while writing on (`true`), and stops (`false`), given the room; not for a send, in the personal room or while *Show me online* is off |
+  | `onReact` | `BiConsumer<ChatMessage, ChatReaction>` | the reader gives, changes or takes back their reaction by a chip, the bar beside the bubble or the context menu, given the message and the new reaction, null when taken back; the host writes the map |
+  | `onReply` | `Function<ChatReply, CompletionStage<?>>` | the reader sends a text or a secret while a reply is open, in place of `onSend` or `onSendSecret`, given the room, the content and the original; while it is set the bar beside the bubble offers ↩ and the context menus *Reply* |
 
 - **Dialogs.** The delete confirmation, the list's dialog for a folder's name and the questions of
   `Confirm` and `AskName` are `CustomDialog`s; the room's settings, the dialog of `AskPersons` and
@@ -1088,7 +1181,9 @@ dependency.
   person keeps their colour. A person's `color`, the colour she chose, fills every circle of hers in
   its place, in both schemes, with near-black initials on a light colour and white ones on a dark
   colour (`-fx-chat-avatar-on-light-text-color`, `-fx-chat-avatar-on-dark-text-color`); null keeps
-  the automatic colour. The style classes (`chat-list`, `chat-view` and their parts) are listed
+  the automatic colour. The reactions' icons and the text of a reply's quote and of the reply bar
+  have tokens of their own too (`-fx-chat-reaction-heart-color`, `-fx-chat-reaction-thumbs-color`,
+  `-fx-chat-quote-text-color`). The style classes (`chat-list`, `chat-view` and their parts) are listed
   in [`STYLEGUIDE.md`](https://github.com/KarthuOrg/public-karthu-fx/blob/main/STYLEGUIDE.md) (*Chat list and chat view*).
 - **In the showcase.** The *Chat* page in the *Components* group: an example window with the chat
   list in a side bar tab, whose badge sums the unread counts, and the chat view beside it, open on
@@ -1108,8 +1203,8 @@ dependency.
   conversation unread until it comes back; buttons send sample files, have others write in the open
   conversation or in another, and have another device send a file into the open conversation, which
   arrives on the simulated clock. A message in the open conversation comes after its writer typed
-  for 2 seconds of the simulated clock, in the room's `typing`, which shows the bubble in a group
-  and *typing* in a direct conversation's header; the files that come every fourth time instead
+  for 2 seconds of the simulated clock, in the room's `typing`, which shows the bubble of who is
+  typing; the files that come every fourth time instead
   come at once, without typing. The view's commands are in the window's command
   registry, which the *Shortcuts* page shares.
 

@@ -83,7 +83,9 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   folder when the room saves into its folder, and calls `onSave` per file under a free name
   (*Photo (2).jpg*). The entry's context menu, from a right click, the menu key or Shift+F10,
   holds these, *Show all files* and *Delete all*, which asks once, *Delete these 3 files for
-  everyone?*, and calls `onDelete` per message. A file not sent stays in the group in red with *Try
+  everyone?*, and calls `onDelete` per message; the trash beside the sender's entry does the same,
+  and a tile of the sender's sent file shows a trash of its own on its top left corner under the
+  pointer, which deletes as a message's trash does (`chat-file-tile-delete`). A file not sent stays in the group in red with *Try
   again* and its close button, a group of which nothing was sent closes as a whole, a deleted file
   leaves the tiles and the header's count, and a group whose files are all deleted shows the
   placeholder of a deleted message.
@@ -216,13 +218,63 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   samples use it for *Open* and *Show in folder* in place of `showDocument`, which may open a
   file's path in the browser.
 - `ChatRoom.getTyping()`: the people writing in a room right now, which the application fills from
-  its backend. `ChatView` shows the open room's in a group as a bubble at the end of the
-  conversation, between the last message and the input: the avatars of the first three writers,
-  three pulsing dots and *Anna is typing*, *Anna and Ben are typing*, *Anna, Ben and Carl are
-  typing* or *Several people are typing* (`ChatTexts.typingOneText` to `typingSeveralText`). In a
-  direct conversation the header says *typing* with the dots in place of *Online*, in the accent
-  colour (`ChatTexts.typingText`). Never the reader, nothing in the personal conversation; the
-  input does not move, and the newest message stays in view.
+  its backend. `ChatView` shows the open room's, in a group and in a direct conversation alike, as
+  a bubble at the end of the conversation, between the last message and the input, where the
+  reader looks while writing: the avatars of the first three writers, three pulsing dots and *Anna
+  is typing*, *Anna and Ben are typing*, *Anna, Ben and Carl are typing* or *Several people are
+  typing* (`ChatTexts.typingOneText` to `typingSeveralText`). The header stays as it is. Never the
+  reader, nothing in the personal conversation; the input does not move, and the newest message
+  stays in view.
+- `ChatReplyTo` and `ChatMessage.replyTo`: the message a reply answers, by its number and, where
+  the application's server sends it along, the original itself. `ChatView` shows a quote of the
+  original at the top of the reply's bubble: a stripe in the author's avatar colour, the author's
+  name and up to two lines of the original, cut off with an ellipsis, a secret by its label and a
+  file by its name, never a secret's value. The original loaded in the room wins over the
+  application's copy, so a deletion shows at once and a page of older messages fills a quote in;
+  without either it says *Reply to an older message*. Read as *Reply to Anna: ...*, not counted by
+  the search. The texts are `ChatTexts.quoteDeletedText`, `quoteOlderText` and
+  `quoteAccessibleText`, the style classes `chat-quote` and its parts, the text's colour the theme
+  token `-fx-chat-quote-text-color`, a step darker than the secondary text in Nebula Light.
+- `ChatView`: a click on a reply's quote jumps to the original, into the middle of the list unless
+  it is in view, and its bubble flashes (`:flash`); the next key in the list goes on from the
+  original. An original that is not loaded makes the view load older pages one by one through
+  `onLoadOlder` until it is there; Escape, scrolling, any key or mouse press in the list, another
+  room or a new jump end the loading, and a quote whose original is not there once the room has
+  nothing older says *Message not found* (`ChatTexts.quoteNotFoundText`).
+- `ChatReaction` and `ChatMessage.getReactions()`: the reaction each person gave a message, a heart,
+  a thumbs-up or a thumbs-down with a fixed id (`ChatReaction.byId`), which the application fills
+  from its backend. `ChatView` shows them as chips at the bottom of the bubble, one per reaction
+  given, always in that order, with the icon in its colour and the count, the reader's own in the
+  accent colour, and who reacted in the tooltip, *you* first, at most ten names, then *and 3 more*;
+  not in the tab order, read as *Heart, 2: you and Anna*. None on a deleted or unreadable message,
+  a group of files or in the personal conversation. The texts are `ChatTexts.heartText` to
+  `thumbsDownText` and the `reaction...Text`s, the icons' colours the theme tokens
+  `-fx-chat-reaction-heart-color` and `-fx-chat-reaction-thumbs-color`, the thumbs a darker amber
+  in Nebula Light.
+- `ChatView.onReact`: the reader gives, changes and takes back their reaction to a message, by a
+  click on a chip, on another's to give that reaction and on their own to take it back, or by
+  *Heart*, *Thumbs up* and *Thumbs down* at the top of the card's context menu and of its text's
+  menu, the current one checked. The view hands the application the reader's new reaction, or
+  null, and writes no map. Offered on a single message's card that is readable and not deleted,
+  outside the personal conversation, while the reader may send into the room; the chips are then
+  `:offered`, and their tooltip says *Click to add yours* or *Click to take yours back*
+  (`ChatTexts.reactionAddText`, `reactionTakeBackText`).
+- `ChatView`: a bar beside a message's bubble holds *Heart*, *Thumbs up* and *Thumbs down* while the
+  pointer is on the card or the card has the keyboard focus and the message offers reacting, the
+  reader's current one marked, so that a reaction is one click where the pointer is. It stands
+  towards the middle of the list, beyond the trash of the reader's own message, and above the
+  bubble's corner where there is no room beside it, or at its bottom corner at the list's upper
+  edge, over the rows around it without moving them. Style classes `chat-message-bar` and
+  `chat-message-bar-button`, `:mine` for the reader's reaction.
+- `ChatView.onReply` and `ChatReply`: the reader replies to a message by ↩ in the bar beside the
+  bubble or *Reply* at the top of its context menus, offered by the rule of reacting. A bar above
+  the input says *Reply to Anna* with the original's first line and ✕; Escape or ✕ cancels it and
+  keeps the text, and it waits in the room's draft. A text or a secret sent then goes to `onReply`
+  with the room and the original, in place of `onSend` or `onSendSecret`, with the same stage;
+  attached files go to `onSendFiles` as before, without the reply. The texts are
+  `ChatTexts.replyText`, `replyToText` and `cancelReplyText`, the style classes `chat-reply-bar`
+  and its parts, its first line in `-fx-chat-quote-text-color` as a quote's text, and
+  `chat-message-bar-reply-icon` for ↩.
 
 ### Fixed
 
@@ -244,6 +296,9 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   while no room is open and the frame of dragged files no longer make it higher than that, so a
   window around it can become lower. At its least height it keeps a message of one line in sight,
   and the frame of dragged files cuts at its edges what a low view has no room for.
+- `ChatView`: a card that grows or shrinks in place, as when a message's text or note changes,
+  keeps the newest message whole at the bottom for a reader who saw it there, instead of cutting
+  it off, and never moves what a reader further up reads.
 
 ## [1.1.0-RC2] - 2026-12-08
 

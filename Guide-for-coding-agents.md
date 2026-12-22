@@ -180,6 +180,16 @@ Keep these; most mistakes come from breaking one of them.
     - `onTyping`: pass the reader's typing on to the backend, which tells the others in the room;
       never call it yourself. The view calls it with `true` when the reader starts writing and
       every 3 seconds while the reader goes on, and with `false` when the reader stops.
+    - `onReact`: write the reader's new reaction into the message's `reactions` at once, under
+      `model.getMe()`, or take the reader out for null, pass it on to the backend, and undo it if
+      the backend refuses. The view keeps the rule *one per person, a second click takes it back*
+      and calls it from a chip, from the bar beside the bubble and from *Heart*, *Thumbs up* and
+      *Thumbs down* at the top of the context menus, only while the reader may send into the room.
+    - `onReply`: send the `ChatReply`'s content, a text or a secret, into its room with the number
+      of its `original`, and let the reply arrive as the reader's message with its `replyTo`
+      (rule 34); the stage it returns fails with the reason the reader sees, as `onSend`'s. The
+      view calls it in place of `onSend` and `onSendSecret` while the reader has a reply open, from
+      ↩ beside the bubble or *Reply* at the top of the context menus, on the rule of `onReact`.
 24. **A room's `files` holds every file of the room, the same `ChatFile` objects as its loaded
     messages.** Fill it from the backend, also with the files of messages not loaded, add the file
     of a new message and take out a deleted one's; never put a copy there, so that a transfer and
@@ -245,9 +255,23 @@ Keep these; most mistakes come from breaking one of them.
     the person types in the room, take the person out when it reports that they stopped, and take
     the writer out in the same step in which you add the writer's message to the room's
     `messages`, so that the message takes the hint's place without a gap and the hint does not
-    linger. The view shows the open room's list by itself, by the room's kind: in a group as a
-    bubble at the end of the conversation, in a direct conversation as *typing* in place of
-    *Online* in the header, in the personal conversation not at all, and never the reader.
+    linger. The view shows the open room's list by itself: in a group and in a direct
+    conversation as a bubble at the end of the conversation, in the personal conversation not at
+    all, and never the reader.
+33. **A message's `reactions` are what the backend reports, one per person.** Fill
+    `ChatMessage.getReactions()` from the backend on the JavaFX Application Thread, one change per
+    event: `put` the person's reaction when they react or change it, `remove` the person when they
+    take it back. Turn the backend's id into a `ChatReaction` with `ChatReaction.byId`; an id it
+    does not know, such as a newer client's, gives null: ignore that report and leave the person's
+    reaction as it is, as only a report that they took it back takes the person out. A reaction
+    is no new message: raise no unread count and ring no sound for it. The view shows the chips by
+    itself, and none on a deleted or unreadable message or in the personal conversation.
+34. **A message's `replyTo` is set when you make the message, from what the backend delivers.**
+    Give a reply `new ChatReplyTo(number, null)` with the number of the message it answers, and
+    the original itself, `new ChatReplyTo(original)`, only if the server sends it along, made as
+    any message. Do not look the original up among the room's messages: the view does, and shows
+    the loaded one rather than the copy, so that a deletion shows at once and a page of older
+    messages fills the quote in. Set `replyTo` again when the server sends the original later.
 
 ## 3. Which component for what
 
@@ -1235,11 +1259,96 @@ backend.setOnMessage((room, message) -> {
   writer once, in the order they began.
 - The message takes its writer out in the same step in which it goes into the room's
   `messages`: the view's hint goes as the message arrives, without a gap and without lingering.
-- The view does the rest. In a group the bubble stands between the last message and the input,
-  with the avatars of the first three writers and *Anna is typing*, up to *Several people are
-  typing*; the input does not move, and the newest message stays in view. In a direct
-  conversation the header says *typing* under the other person's name in place of *Online*. The
-  texts are `ChatTexts.typingOneText` to `typingSeveralText` and `typingText`.
+- The view does the rest. In a group and in a direct conversation the bubble stands between the
+  last message and the input, with the avatars of the first three writers and *Anna is typing*,
+  up to *Several people are typing*; the input does not move, and the newest message stays in
+  view. The header stays as it is. The texts are `ChatTexts.typingOneText` to
+  `typingSeveralText`.
+
+### Reactions
+
+```java
+backend.setOnReaction((message, person, id) -> {
+    ChatReaction reaction = ChatReaction.byId(id);
+    if (id == null || reaction != null) {
+        showReaction(message, person, reaction);
+    }
+});
+view.setOnReact((message, reaction) -> {
+    ChatPerson me = model.getMe();
+    ChatReaction before = message.getReactions().get(me);
+    showReaction(message, me, reaction);
+    backend.react(message, reaction == null ? null : reaction.getId())
+            .whenComplete((done, failure) -> {
+                if (failure != null) {
+                    Platform.runLater(() -> showReaction(message, me, before));
+                }
+            });
+});
+
+private static void showReaction(ChatMessage message, ChatPerson person, ChatReaction reaction) {
+    if (reaction == null) {
+        message.getReactions().remove(person);
+    } else {
+        message.getReactions().put(person, reaction);
+    }
+}
+```
+
+- From 1.1.0-RC3 on. `backend` reports on the JavaFX Application Thread that a person gave a
+  message a reaction, by its id (`heart`, `thumbs-up` or `thumbs-down`), or took it back (null).
+- One `put` per report: a new reaction of the same person replaces the old one and keeps the
+  person's place. An id `ChatReaction.byId` does not know, such as a newer client's, changes
+  nothing: the person's reaction stays. Only a report that the person took it back (null) takes
+  the person out.
+- The message's unread count stays: a reaction is no message.
+- The reader reacts by a click on a chip or in the bar beside the bubble, or through the context
+  menu; the view hands `onReact` the reader's new reaction, or null when the reader took it back,
+  and writes no map. The handler shows it at once and sends the id; when the backend refuses, it
+  puts the reader's reaction before back, on the JavaFX Application Thread.
+- The view does the rest: a chip per reaction at the bottom of the bubble, heart, thumbs up,
+  thumbs down, with the count, the reader's own in the accent colour, and who reacted in its
+  tooltip, *you* first. The texts are `ChatTexts.heartText` to `thumbsDownText` and the
+  `reaction...Text`s.
+
+### Replies
+
+```java
+backend.setOnTextMessage((room, delivered) -> room.getMessages().add(chatMessage(delivered)));
+view.setOnReply(reply -> backend.reply(reply.room(), reply.content(), reply.original().getNumber()));
+
+private static ChatMessage chatMessage(TextMessage delivered) {
+    ChatMessage message = new ChatMessage(delivered.number(), delivered.author(), delivered.sentAt(),
+            new ChatContent.Text(delivered.markdown()));
+    if (delivered.original() != null) {
+        message.setReplyTo(new ChatReplyTo(chatMessage(delivered.original())));
+    } else if (delivered.replyTo() != null) {
+        message.setReplyTo(new ChatReplyTo(delivered.replyTo(), null));
+    }
+    return message;
+}
+```
+
+- From 1.1.0-RC3 on. `backend` delivers a text message with the number of the message it
+  answers, null for none, and the original as a message of its own where the server sends it
+  along.
+- The reply gets its `replyTo` when it is made: the number alone, or the original made as any
+  message. The view looks the original up among the room's loaded messages and prefers that one,
+  so the sample does not.
+- The view does the rest: a quote at the top of the reply's bubble with the original author's
+  colour and name and up to two lines of the original, *Reply to an older message* while it has
+  neither, read as *Reply to Anna: ...*. The texts are `ChatTexts.quoteDeletedText`,
+  `quoteOlderText` and `quoteAccessibleText`.
+- A click on the quote jumps to the original, and loads older pages through `onLoadOlder` until
+  it is there; once the room has nothing older, a quote whose original is not there says *Message
+  not found* (`ChatTexts.quoteNotFoundText`).
+- The reader replies by ↩ beside the bubble or *Reply* in the context menu: a bar above the input
+  says *Reply to Anna* with the original's first line, and a text or a secret sent then goes to
+  `onReply` with the room and the original, in place of `onSend` or `onSendSecret`. The sample
+  sends it with the original's number; the server delivers the reply back as any message, with
+  its `replyTo`, and the view quotes it. Files attached with the text go to `onSendFiles` as
+  always, without the reply. The texts are `ChatTexts.replyText`, `replyToText` and
+  `cancelReplyText`.
 
 ### Controls
 
