@@ -24,7 +24,9 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   and `ChatView`, one conversation, both on a `ChatModel` that the application fills; every text,
   unit and time pattern in `ChatTexts`.
 - `ChatList`: unread counts, presence, a search, the reader's own folders (`ChatLayout`), the
-  switch *Show me online*, and its own key in the window's list of keys (`registerCommands`).
+  switch *Show me online*, and its own key in the window's list of keys (`registerCommands`). A
+  title too long for a narrow side bar stays on one line, cut with an ellipsis, the row's tooltip
+  showing the whole title, and the unread badge keeps its count.
 - `ChatView`: messages as Markdown cards with their line breaks as typed, an input for text and
   code, older messages as the reader scrolls up, and deleting and copying a message.
 - `ChatView`: files sent and saved with their progress, and a tab of the room's files. A file the
@@ -263,9 +265,10 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   pointer is on the card or the card has the keyboard focus and the message offers reacting, the
   reader's current one marked, so that a reaction is one click where the pointer is. It stands
   towards the middle of the list, beyond the trash of the reader's own message, and above the
-  bubble's corner where there is no room beside it, or at its bottom corner at the list's upper
-  edge, over the rows around it without moving them. Style classes `chat-message-bar` and
-  `chat-message-bar-button`, `:mine` for the reader's reaction.
+  bubble's corner where there is no room beside it, clear of the name and time above the bubble,
+  or at its bottom corner at the list's upper edge and where a narrow view leaves no room beside
+  the name and time, over the rows around it without moving them. Style classes
+  `chat-message-bar` and `chat-message-bar-button`, `:mine` for the reader's reaction.
 - `ChatView.onReply` and `ChatReply`: the reader replies to a message by ↩ in the bar beside the
   bubble or *Reply* at the top of its context menus, offered by the rule of reacting. A bar above
   the input says *Reply to Anna* with the original's first line and ✕; Escape or ✕ cancels it and
@@ -275,6 +278,14 @@ someone who uses the library. The sections follow [Keep a Changelog](https://kee
   `ChatTexts.replyText`, `replyToText` and `cancelReplyText`, the style classes `chat-reply-bar`
   and its parts, its first line in `-fx-chat-quote-text-color` as a quote's text, and
   `chat-message-bar-reply-icon` for ↩.
+
+### Changed
+
+- `MarkdownView` renders only what a new text changed: a block, a list item or a quoted block
+  that `setMarkdown`, `updateMarkdown` or the text property bring unchanged keeps its nodes, also
+  below lines that were added or removed, so a character typed into a long document, or a file
+  read again after a small change, no longer builds and styles the whole document again. A table
+  and an image are rendered anew, as before.
 
 ### Fixed
 

@@ -249,7 +249,9 @@ require `javafx.web`, so no browser engine ships with the application.
   edge stays there, also when text above it was added or removed, images keep showing their
   pictures until their files have been read again, so nothing flashes or jumps, and a search goes
   on from its current match. `setMarkdown` and the text property show another document, from the
-  top.
+  top. Either way the view renders only what changed: blocks, list items and quoted blocks that
+  the new text holds unchanged keep their nodes, so an editor's preview can hand the view its text
+  on every key, with `updateMarkdown` to keep the reader's place.
 - **Source lines** (from 1.1.0-RC2). `topSourceLine()` tells the line of the Markdown text the
   reader is looking at, the first block whose top is in the visible area, and
   `searchMatchSourceLine()` the line of the current search match, both as an `OptionalInt`
@@ -688,11 +690,12 @@ dependency.
 - **The chat list.** `ChatList` shows the rooms as rows of a navigation tree: the avatar (for a
   direct conversation the other person's initials in the person's colour with a presence dot, filled
   while they are online; for a group the group symbol; for the personal conversation the reader's
-  initials), the title, and the unread count as a badge while there is one. A screen reader names a
-  row by its title, the presence and the count (*Anna, Online, 3 unread*). A press on a row, or a
-  key that moves the selection, opens its room: the list sets the model's open room, which the
-  `ChatView` of the same model shows. When the host opens a room, its row is selected and the
-  folders above it unfold.
+  initials), the title, and the unread count as a badge while there is one. A title too long for a
+  narrow side bar stays on one line, cut with an ellipsis, the row's tooltip showing the whole
+  title, and the badge keeps its count. A screen reader names a row by its whole title, the presence
+  and the count (*Anna, Online, 3 unread*). A press on a row, or a key that moves the selection,
+  opens its room: the list sets the model's open room, which the `ChatView` of the same model shows.
+  When the host opens a room, its row is selected and the folders above it unfold.
 - **Folders.** The reader orders the rooms into folders of their own, folders in folders at any
   depth: by the folder button among the header buttons, by dragging a row before another row, into a
   folder or below the last row, and by the rows' context menus (*Move to folder*, *New folder...*,
@@ -983,12 +986,13 @@ dependency.
   order, after ↩ while the view has `onReply`, named in their tooltips, the reader's current one
   marked, and a click on one reacts as on a chip. It stands towards the middle of the
   list, beyond the trash of the reader's own message, so that the trash stays next to the bubble;
-  where there is no room beside the bubble, above its corner on the middle side, or at its bottom
-  corner at the list's upper edge. It covers the rows around it rather than moving them. The view
-  hands `onReact` the new reaction, or null, and writes no map: the host writes it at once, under
-  the reader, tells its backend, and undoes it if the backend refuses. Without the handler, or while
-  the message does not offer it, the chips stay, a click on them does nothing, and the menus and the
-  bar hold no reactions; a bar with nothing to hold does not show.
+  where there is no room beside the bubble, above its corner on the middle side, clear of the name
+  and time above the bubble, or at its bottom corner at the list's upper edge and where a narrow
+  view leaves no room beside the name and time. It covers the rows around it rather than moving
+  them. The view hands `onReact` the new reaction, or null, and writes no map: the host writes it at
+  once, under the reader, tells its backend, and undoes it if the backend refuses. Without the
+  handler, or while the message does not offer it, the chips stay, a click on them does nothing, and
+  the menus and the bar hold no reactions; a bar with nothing to hold does not show.
 - **The connection.** While the model's `connection` is not `CONNECTED` (reconnecting with the next
   try, not connected, waiting for the admin's confirmation, or stopped), a notice above the input
   says so with the reason, and the input is disabled, keeping what the reader typed. Sending files
